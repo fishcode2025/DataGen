@@ -1,0 +1,105 @@
+{
+  "name": "data-gen",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Excel 数据模拟器桌面应用，基于 Electron、React 和 Ant Design 构建。",
+  "main": "out/main/index.cjs",
+  "author": "DataGen Team",
+  "homepage": "https://github.com/datagen-app",
+  "license": "MIT",
+  "scripts": {
+    "dev": "rm -rf out && electron-vite dev",
+    "build": "rm -rf out && electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run electron/main/services/excelImport.test.ts",
+    "test:integration": "vitest run electron/main/services/excelImport.integration.test.ts",
+    "test:fixtures": "node scripts/generate-excel-test-fixtures.mjs",
+    "generate:world-names": "node scripts/generate-world-name-libraries.mjs",
+    "pack:mac": "pnpm build && electron-builder --mac --universal",
+    "pack:win": "pnpm build && electron-builder --win --x64",
+    "pack:linux": "pnpm build && electron-builder --linux --x64",
+    "pack:all": "pnpm build && electron-builder --mac --universal --win --x64 --linux --x64"
+  },
+  "dependencies": {
+    "@ant-design/icons": "6.1.1",
+    "@faker-js/faker": "^10.4.0",
+    "antd": "6.3.5",
+    "drizzle-orm": "0.45.2",
+    "exceljs": "^4.4.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "react-router-dom": "7.14.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.5.2",
+    "@types/react": "19.1.13",
+    "@types/react-dom": "19.1.9",
+    "@vitejs/plugin-react": "5.0.4",
+    "drizzle-kit": "0.31.4",
+    "electron": "37.4.0",
+    "electron-builder": "^26.8.1",
+    "electron-vite": "3.1.0",
+    "opencc-js": "^1.0.5",
+    "typescript": "5.9.2",
+    "vite": "^6.0.0",
+    "vitest": "^4.1.2"
+  },
+  "build": {
+    "appId": "com.datagen.app",
+    "productName": "DataGen",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "out/**/*",
+      "node_modules/**/*"
+    ],
+    "asarUnpack": [],
+    "extraResources": [],
+    "nodeGypRebuild": false,
+    "buildDependenciesFromSource": false,
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["x64", "arm64"]
+        },
+        {
+          "target": "zip",
+          "arch": ["x64", "arm64"]
+        }
+      ],
+      "icon": "build/icon.icns"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "Development",
+      "maintainer": "datagen@example.com"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}
