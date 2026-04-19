@@ -8,7 +8,7 @@ import { PageLayout } from '@/components/page/PageLayout';
 
 const defaultSettings = {
   exportPath: '/Users/demo/Exports',
-  previewCount: 100,
+  previewCount: 200,
   autoOpen: true,
   defaultDataCount: 1000,
   defaultStrategy: 'mock',
@@ -66,6 +66,7 @@ export const SettingsPage = () => {
                   { value: 10, label: '10 条' },
                   { value: 50, label: '50 条' },
                   { value: 100, label: '100 条' },
+                  { value: 200, label: '200 条' },
                   { value: 500, label: '500 条' },
                 ]}
               />
