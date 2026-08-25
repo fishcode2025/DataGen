@@ -11,6 +11,7 @@ import {
   message,
   Spin,
   Empty,
+  Popconfirm,
 } from 'antd';
 import {
   FileExcelOutlined,
@@ -18,6 +19,7 @@ import {
   ArrowRightOutlined,
   FolderOpenOutlined,
 } from '@ant-design/icons';
+import { getErrorMessage } from '@/utils/error';
 import { ContentSection } from '@/components/page/ContentSection';
 import type { ExcelSource } from '@/types/models';
 
@@ -88,6 +90,16 @@ export const ExcelSourceList = ({ projectId, onSelect, importRequestKey = 0 }: E
     }
   };
 
+  const handleDelete = async (sourceId: string) => {
+    try {
+      await window.desktopApi.deleteExcelSource(projectId, sourceId);
+      await loadSources();
+      message.success('Excel 来源已删除');
+    } catch (error) {
+      message.error(getErrorMessage(error, '删除失败'));
+    }
+  };
+
   const handleChooseFile = async () => {
     try {
       const filePath = await window.desktopApi.chooseExcelFile();
@@ -148,9 +160,22 @@ export const ExcelSourceList = ({ projectId, onSelect, importRequestKey = 0 }: E
       title: '操作',
       key: 'action',
       render: (_: unknown, record: { id: string }) => (
-        <Button type="link" onClick={() => onSelect(record.id)}>
-          详情 <ArrowRightOutlined />
-        </Button>
+        <Space>
+          <Button type="link" onClick={() => onSelect(record.id)}>
+            详情 <ArrowRightOutlined />
+          </Button>
+          <Popconfirm
+            title="确认删除"
+            description="删除后将无法恢复，已派生的表定义来源引用将被清空。确定要删除吗？"
+            onConfirm={() => handleDelete(record.id)}
+            okText="确认删除"
+            cancelText="取消"
+          >
+            <Button type="link" danger>
+              删除
+            </Button>
+          </Popconfirm>
+        </Space>
       ),
     },
   ];
@@ -231,6 +256,4 @@ export const ExcelSourceList = ({ projectId, onSelect, importRequestKey = 0 }: E
   );
 };
 
-const getErrorMessage = (error: unknown, fallbackMessage: string): string => {
-  return error instanceof Error ? error.message : fallbackMessage;
-};
+

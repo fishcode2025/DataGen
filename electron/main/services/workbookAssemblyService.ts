@@ -169,16 +169,6 @@ export const validateWorkbookAssemblyPlan = ({
     const slotMasterTableIds = buildSlotMasterTableIdMap(dataset.references ?? []);
 
     for (const slotSampling of sheetPlan.slotSampling) {
-      // 调试日志：打印每个槽位的配置
-      console.log('[DEBUG] Validating slot sampling:', {
-        sheetName: sheetPlan.sheetName,
-        datasetId: sheetPlan.datasetId,
-        slot: slotSampling.slot,
-        slotLabel: slotSampling.slotLabel,
-        sampleCount: slotSampling.sampleCount,
-        sharedGroup: slotSampling.sharedGroup,
-      });
-
       const masterTableId = slotMasterTableIds.get(slotSampling.slot);
       if (!masterTableId) {
         errors.push({
@@ -246,8 +236,9 @@ export const assembleWorkbookPreview = ({
         sampleCount: sheetPlan.sampling?.sampleCount ?? Math.max(sheetPlan.targetRowCount, 1),
         sharedPools,
         random: randomSource,
+        useFullRecords: sheetPlan.sampling?.distribution === 'random' && !sheetPlan.sampling?.sharedGroup,
       });
-      const rows = Array.from({ length: Math.max(sheetPlan.targetRowCount, 0) }, () => stringifyRecordValues(pickRecord(samplePool, randomSource).values));
+      const rows = Array.from({ length: Math.max(sheetPlan.targetRowCount, 0) }, () => stringifyRecordValues(pickRecord(samplePool, randomSource, sheetPlan.sampling?.distribution ?? 'uniform').values));
       sheets[sheetPlan.sheetName] = {
         datasetId: dataset.id,
         rows,
@@ -369,6 +360,7 @@ const selectMasterRecord = ({
     sharedPools,
     localPools,
     random,
+    useFullRecords: slotSampling?.distribution === 'random' && !slotSampling?.sharedGroup,
   });
 
   const candidates = (reference.excludeSelfAssociation ?? false)
@@ -382,16 +374,43 @@ const selectMasterRecord = ({
     );
   }
 
-  return pickRecord(candidates, random);
+  return pickRecord(candidates, random, slotSampling?.distribution ?? 'uniform');
 };
 
-const pickRecord = (records: MasterRecord[], random: () => number): MasterRecord => {
+type Distribution = 'uniform' | 'normal' | 'random';
+
+const pickRecord = (
+  records: MasterRecord[],
+  random: () => number,
+  distribution: Distribution = 'uniform',
+): MasterRecord => {
   const ratio = random();
   if (!Number.isFinite(ratio) || ratio < 0 || ratio >= 1) {
     throw new Error('random dependency must return a finite number in the range [0, 1).');
   }
 
-  return records[Math.floor(ratio * records.length)] as MasterRecord;
+  if (records.length === 0) {
+    throw new Error('pickRecord requires at least one record.');
+  }
+
+  let index: number;
+
+  if (distribution === 'normal') {
+    // Box-Muller: map uniform ratio + a second uniform to standard normal z
+    const u2 = random();
+    const z = Math.sqrt(-2 * Math.log(ratio || Number.EPSILON))
+      * Math.cos(2 * Math.PI * u2);
+    // z ~ N(0,1), map [-3.5, 3.5] to [0, 1], clamp, then scale to index
+    const clamped = Math.max(0, Math.min(1, z / 3.5 + 0.5));
+    index = Math.floor(clamped * records.length);
+    if (index >= records.length) {
+      index = records.length - 1;
+    }
+  } else {
+    index = Math.floor(ratio * records.length);
+  }
+
+  return records[index] as MasterRecord;
 };
 
 const resolveSamplePool = ({
@@ -401,6 +420,7 @@ const resolveSamplePool = ({
   sharedPools,
   localPools,
   random,
+  useFullRecords,
 }: {
   poolKey: string;
   records: MasterRecord[];
@@ -408,6 +428,7 @@ const resolveSamplePool = ({
   sharedPools: Map<string, MasterRecord[]>;
   localPools?: Map<string, MasterRecord[]>;
   random: () => number;
+  useFullRecords?: boolean;
 }): MasterRecord[] => {
   const targetPools = localPools ? [localPools, sharedPools] : [sharedPools];
 
@@ -420,6 +441,12 @@ const resolveSamplePool = ({
 
   if (records.length === 0) {
     throw new WorkbookAssemblyError('NO_VALID_ASSOCIATION_CANDIDATE', `Sample pool ${poolKey} has no candidate records.`);
+  }
+
+  if (useFullRecords) {
+    const pool = [...records];
+    (localPools ?? sharedPools).set(poolKey, pool);
+    return pool;
   }
 
   const normalizedCount = Math.max(1, Math.trunc(sampleCount));
@@ -504,27 +531,7 @@ const registerSharedGroupBinding = ({
   slot?: string;
   slotLabel?: string;
 }): void => {
-  // 调试日志：打印共享组注册信息
-  console.log('[DEBUG] registerSharedGroupBinding:', {
-    sharedGroup,
-    slot,
-    slotLabel,
-    sampleCount,
-    datasetId,
-    sheetName,
-  });
-
-  // 只有 sampleCount=1 的槽位才能加入共享组
   if (sampleCount !== 1) {
-    console.error('[ERROR] SHARED_GROUP_SAMPLE_COUNT_MUST_BE_ONE:', {
-      sharedGroup,
-      slot,
-      slotLabel,
-      sampleCount,
-      datasetId,
-      sheetName,
-    });
-    
     errors.push({
       code: 'SHARED_GROUP_SAMPLE_COUNT_MUST_BE_ONE',
       message: `只有取样数量为 1 的槽位才能加入共享组，槽位 ${slotLabel ?? slot ?? 'undefined'} 的取样数量为 ${sampleCount}。`,

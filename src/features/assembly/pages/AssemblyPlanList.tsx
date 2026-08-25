@@ -22,6 +22,7 @@ import {
   ClockCircleOutlined,
   DeleteOutlined,
 } from '@ant-design/icons';
+import { getErrorMessage } from '@/utils/error';
 import { ContentSection } from '@/components/page/ContentSection';
 import type { AssemblyPlan } from '@/types/models';
 
@@ -281,6 +282,4 @@ export const AssemblyPlanList = ({ projectId, onSelect }: AssemblyPlanListProps)
   );
 };
 
-const getErrorMessage = (error: unknown, fallbackMessage: string): string => {
-  return error instanceof Error ? error.message : fallbackMessage;
-};
+

@@ -30,6 +30,7 @@ import {
   LinkOutlined,
   PlusOutlined,
 } from '@ant-design/icons';
+import { getErrorMessage } from '@/utils/error';
 import { ContentSection } from '@/components/page/ContentSection';
 import type {
   DetailTable,
@@ -180,7 +181,16 @@ export const DetailTableDetail = ({ projectId, tableId, onBack, onPreview }: Det
           style={{ width: 120 }}
           options={FIELD_TYPE_OPTIONS}
           disabled={isReferenceControlledField(record)}
-          onChange={(nextValue) => updateField(record.id, { type: nextValue })}
+          onChange={(nextValue) => {
+            const allowedStrategies = STRATEGIES_BY_TYPE[nextValue] || [];
+            const patch: Partial<FieldRule> = { type: nextValue };
+            if (!allowedStrategies.includes(record.strategy)) {
+              const fallback = allowedStrategies[0];
+              patch.strategy = fallback;
+              patch.strategyConfig = getDefaultStrategyConfig(fallback);
+            }
+            updateField(record.id, patch);
+          }}
         />
       ),
     },
@@ -193,7 +203,7 @@ export const DetailTableDetail = ({ projectId, tableId, onBack, onPreview }: Det
         <Select
           value={value}
           style={{ width: 160 }}
-          options={getFieldStrategyOptions(value)}
+          options={getFieldStrategyOptions(record.type, value)}
           disabled={isReferenceControlledField(record)}
           onChange={(nextValue) => updateField(record.id, { strategy: nextValue, strategyConfig: getDefaultStrategyConfig(nextValue) })}
         />
@@ -352,24 +362,35 @@ export const DetailTableDetail = ({ projectId, tableId, onBack, onPreview }: Det
   };
 
   const removeField = (fieldId: string) => {
-    setDraftTable((currentTable) => {
-      if (!currentTable) {
-        return currentTable;
-      }
+    const field = draftTable?.fields.find((f) => f.id === fieldId);
+    Modal.confirm({
+      title: '确认删除字段',
+      content: `确定要删除字段"${field?.name ?? ''}"吗？该操作不可撤销。`,
+      okText: '删除',
+      okType: 'danger',
+      cancelText: '取消',
+      style: { top: 280 },
+      onOk: () => {
+        setDraftTable((currentTable) => {
+          if (!currentTable) {
+            return currentTable;
+          }
 
-      return {
-        ...currentTable,
-        fields: currentTable.fields
-          .filter((field) => field.id !== fieldId)
-          .map((field, index) => ({ ...field, order: index + 1 })),
-        references: currentTable.references.map((reference) => ({
-          ...reference,
-          slots: reference.slots.map((slot) => ({
-            ...slot,
-            fieldMappings: slot.fieldMappings.filter((mapping) => mapping.detailFieldId !== fieldId),
-          })),
-        })),
-      };
+          return {
+            ...currentTable,
+            fields: currentTable.fields
+              .filter((f) => f.id !== fieldId)
+              .map((f, index) => ({ ...f, order: index + 1 })),
+            references: currentTable.references.map((reference) => ({
+              ...reference,
+              slots: reference.slots.map((slot) => ({
+                ...slot,
+                fieldMappings: slot.fieldMappings.filter((mapping) => mapping.detailFieldId !== fieldId),
+              })),
+            })),
+          };
+        });
+      },
     });
   };
 
@@ -490,7 +511,7 @@ export const DetailTableDetail = ({ projectId, tableId, onBack, onPreview }: Det
             return reference;
           }
 
-          const nextSlotCount = Math.min(2, Math.max(1, slotCount));
+          const nextSlotCount = Math.min(5, Math.max(1, slotCount));
           const nextSlots = [...reference.slots];
           while (nextSlots.length < nextSlotCount) {
             nextSlots.push(buildDefaultSlot(reference.masterTableId, masterTables, currentTable.fields, nextSlots.length + 1));
@@ -519,6 +540,30 @@ export const DetailTableDetail = ({ projectId, tableId, onBack, onPreview }: Det
             ? { ...reference, excludeSelfAssociation: checked ? true : undefined }
             : reference
         )),
+      };
+    });
+  };
+
+  const removeSlot = (referenceIndex: number, slotIndex: number) => {
+    setDraftTable((currentTable) => {
+      if (!currentTable) {
+        return currentTable;
+      }
+
+      return {
+        ...currentTable,
+        references: currentTable.references.map((reference, index) => {
+          if (index !== referenceIndex) {
+            return reference;
+          }
+
+          const nextSlots = reference.slots.filter((_, i) => i !== slotIndex);
+          return {
+            ...reference,
+            excludeSelfAssociation: nextSlots.length > 1 ? reference.excludeSelfAssociation : undefined,
+            slots: nextSlots,
+          };
+        }),
       };
     });
   };
@@ -637,25 +682,37 @@ export const DetailTableDetail = ({ projectId, tableId, onBack, onPreview }: Det
   };
 
   const removeFieldMapping = (referenceIndex: number, slotIndex: number, mappingIndex: number) => {
-    setDraftTable((currentTable) => {
-      if (!currentTable) {
-        return currentTable;
-      }
+    const currentTable = draftTable;
+    const mapping = currentTable?.references[referenceIndex]?.slots[slotIndex]?.fieldMappings[mappingIndex];
+    Modal.confirm({
+      title: '确认删除映射',
+      content: `确定要删除"${mapping?.detailFieldName ?? ''} ↔ ${mapping?.masterFieldName ?? ''}"的字段映射吗？`,
+      okText: '删除',
+      okType: 'danger',
+      cancelText: '取消',
+      style: { top: 280 },
+      onOk: () => {
+        setDraftTable((table) => {
+          if (!table) {
+            return table;
+          }
 
-      return {
-        ...currentTable,
-        references: currentTable.references.map((currentReference, currentReferenceIndex) => ({
-          ...currentReference,
-          slots: currentReference.slots.map((slot, currentSlotIndex) => (
-            currentReferenceIndex === referenceIndex && currentSlotIndex === slotIndex
-              ? {
-                  ...slot,
-                  fieldMappings: slot.fieldMappings.filter((_, currentMappingIndex) => currentMappingIndex !== mappingIndex),
-                }
-              : slot
-          )),
-        })),
-      };
+          return {
+            ...table,
+            references: table.references.map((currentReference, currentReferenceIndex) => ({
+              ...currentReference,
+              slots: currentReference.slots.map((slot, currentSlotIndex) => (
+                currentReferenceIndex === referenceIndex && currentSlotIndex === slotIndex
+                  ? {
+                      ...slot,
+                      fieldMappings: slot.fieldMappings.filter((_, currentMappingIndex) => currentMappingIndex !== mappingIndex),
+                    }
+                  : slot
+              )),
+            })),
+          };
+        });
+      },
     });
   };
 
@@ -758,6 +815,21 @@ export const DetailTableDetail = ({ projectId, tableId, onBack, onPreview }: Det
       );
     }
 
+    if (field.strategy === 'fixed_digit') {
+      return (
+        <Space wrap>
+          <InputNumber
+            placeholder="位数"
+            min={1}
+            max={15}
+            value={toNumberValue(field.strategyConfig.digits) ?? 4}
+            onChange={(value) => updateFieldStrategyConfig(field.id, { digits: value ?? 4 })}
+          />
+          <Typography.Text type="secondary">位</Typography.Text>
+        </Space>
+      );
+    }
+
     if (field.strategy === 'random_int') {
       return (
         <Space wrap>
@@ -843,6 +915,22 @@ export const DetailTableDetail = ({ projectId, tableId, onBack, onPreview }: Det
       );
     }
 
+    if (field.strategy === 'boolean') {
+      return (
+        <Space wrap>
+          <InputNumber
+            min={0}
+            max={100}
+            style={{ width: 160 }}
+            placeholder='结果为是的百分比'
+            value={toNumberValue(field.strategyConfig.probability) ?? 50}
+            onChange={(value) => updateFieldStrategyConfig(field.id, { probability: value ?? 50 })}
+          />
+          <Typography.Text type="secondary">%（结果为"是"的概率）</Typography.Text>
+        </Space>
+      );
+    }
+
     if (field.strategy === 'reference') {
       const referencePath = toStringValue(field.strategyConfig.referencePath);
       return <Typography.Text type="secondary">{referencePath || '该字段由下方引用配置区维护'}</Typography.Text>;
@@ -901,9 +989,31 @@ export const DetailTableDetail = ({ projectId, tableId, onBack, onPreview }: Det
         }
       >
         <Space direction="vertical" size={16} style={{ width: '100%' }}>
-          <Button icon={<ArrowLeftOutlined />} onClick={onBack}>
-            返回列表
-          </Button>
+          <Space>
+            <Button icon={<ArrowLeftOutlined />} onClick={onBack}>
+              返回列表
+            </Button>
+            <Button
+              danger
+              icon={<DeleteOutlined />}
+              onClick={() => {
+                Modal.confirm({
+                  title: '确认删除明细表',
+                  content: `确定要删除明细表"${syncedDraftTable.name}"吗？该操作不可撤销。`,
+                  okText: '确认删除',
+                  okType: 'danger',
+                  cancelText: '取消',
+                  onOk: async () => {
+                    await window.desktopApi.deleteDetailTable(projectId, tableId);
+                    message.success('明细表已删除');
+                    onBack();
+                  },
+                });
+              }}
+            >
+              删除明细表
+            </Button>
+          </Space>
 
           <Descriptions bordered column={2} size="small">
             <Descriptions.Item label="描述">
@@ -990,7 +1100,22 @@ export const DetailTableDetail = ({ projectId, tableId, onBack, onPreview }: Det
                     onChange={(value) => updateReferenceSlotCount(referenceIndex, value ?? 1)}
                   />
                   <Tag color="blue">槽位 {ref.slots.length} 个</Tag>
-                  <Button danger size="small" icon={<DeleteOutlined />} onClick={() => removeReference(referenceIndex)}>
+                  <Button
+                    danger
+                    size="small"
+                    icon={<DeleteOutlined />}
+                    onClick={() => {
+                      Modal.confirm({
+                        title: '确认删除',
+                        content: `确定要删除引用"${ref.masterTableName}"吗？`,
+                        okText: '删除',
+                        okType: 'danger',
+                        cancelText: '取消',
+                        style: { top: 280 },
+                        onOk: () => removeReference(referenceIndex),
+                      });
+                    }}
+                  >
                     删除引用
                   </Button>
                 </Space>
@@ -1020,9 +1145,31 @@ export const DetailTableDetail = ({ projectId, tableId, onBack, onPreview }: Det
                       />
                     </Space>
                   } extra={
-                    <Button icon={<PlusOutlined />} size="small" onClick={() => addFieldMapping(referenceIndex, slotIndex)}>
-                      新增映射
-                    </Button>
+                    <Space>
+                      <Button icon={<PlusOutlined />} size="small" onClick={() => addFieldMapping(referenceIndex, slotIndex)}>
+                        新增映射
+                      </Button>
+                      {ref.slots.length > 1 && (
+                        <Button
+                          danger
+                          size="small"
+                          icon={<DeleteOutlined />}
+                          onClick={() => {
+                            Modal.confirm({
+                              title: '确认删除槽位',
+                              content: `确定要删除槽位"${slot.slotLabel || slot.slotKey}"吗？`,
+                              okText: '删除',
+                              okType: 'danger',
+                              cancelText: '取消',
+                              style: { top: 280 },
+                              onOk: () => removeSlot(referenceIndex, slotIndex),
+                            });
+                          }}
+                        >
+                          删除槽位
+                        </Button>
+                      )}
+                    </Space>
                   }>
                     <Space direction="vertical" style={{ width: '100%' }}>
                       <Space size={24} style={{ width: '100%' }}>
@@ -1169,9 +1316,7 @@ export const DetailTableDetail = ({ projectId, tableId, onBack, onPreview }: Det
   );
 };
 
-const getErrorMessage = (error: unknown, fallbackMessage: string): string => {
-  return error instanceof Error ? error.message : fallbackMessage;
-};
+
 
 const getUpdateDetailTable = (
   desktopApi: Window['desktopApi'],
@@ -1422,8 +1567,8 @@ const validateDetailTableDraft = (table: DetailTable, masterTables: MasterTable[
       issues.push(`引用 ${reference.masterTableName} 至少需要一个槽位。`);
     }
 
-    if (reference.slots.length > 2) {
-      issues.push(`引用 ${reference.masterTableName} 最多只能配置 2 个槽位。`);
+    if (reference.slots.length > 5) {
+      issues.push(`引用 ${reference.masterTableName} 最多只能配置 5 个槽位。`);
     }
 
     const slotKeys = new Set<string>();
@@ -1515,7 +1660,6 @@ const applyReferenceBindingToField = (
 
   return {
     ...field,
-    type: 'reference',
     strategy: 'reference',
     strategyConfig: {
       ...field.strategyConfig,
@@ -1654,11 +1798,27 @@ const getDefaultStrategyConfig = (strategy: FieldRule['strategy']): Record<strin
     return { prefix: '', start: 1 };
   }
 
+  if (strategy === 'fixed_digit') {
+    return { digits: 4 };
+  }
+
+  if (strategy === 'boolean') {
+    return { probability: 50 };
+  }
+
   return {};
 };
 
-const getFieldStrategyOptions = (currentStrategy: FieldRule['strategy']) => {
-  const baseOptions = [...FIELD_STRATEGY_OPTIONS];
+const STRATEGIES_BY_TYPE: Record<FieldRule['type'], FieldRule['strategy'][]> = {
+  string: ['name', 'faker', 'enum_pick', 'date_range', 'sequence', 'chinese_seq_text'],
+  number: ['random_int', 'fixed_digit', 'random_decimal', 'expression'],
+  boolean: ['boolean'],
+};
+
+const getFieldStrategyOptions = (type: FieldRule['type'], currentStrategy: FieldRule['strategy']) => {
+  const allowed = STRATEGIES_BY_TYPE[type] || [];
+  const baseOptions = FIELD_STRATEGY_OPTIONS.filter((opt) => allowed.includes(opt.value));
+
   if (baseOptions.some((option) => option.value === currentStrategy)) {
     return baseOptions;
   }
@@ -1687,22 +1847,21 @@ const getLegacyStrategyLabel = (strategy: FieldRule['strategy']): string => {
 const FIELD_TYPE_OPTIONS = [
   { label: '字符串', value: 'string' },
   { label: '数字', value: 'number' },
-  { label: '日期', value: 'date' },
   { label: '布尔', value: 'boolean' },
-  { label: '枚举', value: 'enum' },
-  { label: '引用', value: 'reference' },
 ] satisfies Array<{ label: string; value: FieldRule['type'] }>;
 
 const FIELD_STRATEGY_OPTIONS = [
   { label: '姓名生成', value: 'name' },
   { label: 'Faker 数据', value: 'faker' },
   { label: '随机整数', value: 'random_int' },
+  { label: '固定位整数', value: 'fixed_digit' },
   { label: '随机小数', value: 'random_decimal' },
   { label: '枚举选择', value: 'enum_pick' },
   { label: '日期区间', value: 'date_range' },
   { label: '序列', value: 'sequence' },
   { label: '引用主表', value: 'reference' },
   { label: '表达式', value: 'expression' },
+  { label: '布尔', value: 'boolean' },
 ] satisfies Array<{ label: string; value: FieldRule['strategy'] }>;
 
 const FAKER_SUBTYPE_OPTIONS = [

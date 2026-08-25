@@ -74,7 +74,7 @@ export const generateName = (
       return buildTextToLength(source.givenNames, options.length ?? source.defaultGivenNameLength, pick);
     }
 
-    const targetLength = options.length ?? source.defaultFullNameLength;
+    const targetLength = options.length ?? pick([2, 3, 4]);
     const minGivenNameLength = getShortestLength(source.givenNames);
     const maxSurnameLength = targetLength > minGivenNameLength ? targetLength - minGivenNameLength : targetLength;
     const surnameCandidates = source.surnames.filter((candidate) => candidate.length <= maxSurnameLength);

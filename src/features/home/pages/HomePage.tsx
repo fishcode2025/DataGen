@@ -12,11 +12,11 @@ import {
 import {
   FolderOpenOutlined,
   ArrowRightOutlined,
-  AppstoreOutlined,
+  PlusOutlined,
 } from '@ant-design/icons';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { ExportRecord } from '@/types/models';
+import type { ExportRecord, Project } from '@/types/models';
 
 interface DashboardMetrics {
   totalProjects: number;
@@ -56,6 +56,19 @@ export const HomePage = () => {
       const lastExport = recentExports[0];
       const directoryPath = lastExport.filePath.substring(0, lastExport.filePath.lastIndexOf('/'));
       await window.desktopApi.openPath(directoryPath);
+    }
+  };
+
+  const handleEnterWorkbench = async () => {
+    try {
+      const projects = await window.desktopApi.listProjects();
+      if (projects.length > 0) {
+        navigate(`/workbench/${projects[0].id}`);
+      } else {
+        navigate('/projects');
+      }
+    } catch {
+      navigate('/projects');
     }
   };
 
@@ -119,11 +132,11 @@ export const HomePage = () => {
               >
                 查看所有项目
               </Button>
-              <Button
+               <Button
                 block
                 size="large"
-                icon={<AppstoreOutlined />}
-                onClick={() => navigate('/projects')}
+                icon={<PlusOutlined />}
+                onClick={handleEnterWorkbench}
               >
                 进入项目工作台
               </Button>

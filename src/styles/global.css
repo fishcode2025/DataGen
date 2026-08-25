@@ -1,8 +1,11 @@
 :root {
-  color: #f7f8f8;
-  background: #08090a;
   font-family: 'Inter Variable', 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-feature-settings: 'cv01', 'ss03';
+}
+
+body[data-theme='dark'],
+body[data-theme='dark'] a {
+  color: #f7f8f8;
 }
 
 * {
@@ -17,11 +20,44 @@ body,
   margin: 0;
 }
 
-body {
+/* Theme-specific body backgrounds */
+body[data-theme='dark'] {
   background:
     radial-gradient(circle at top left, rgba(113, 112, 255, 0.18), transparent 28%),
     radial-gradient(circle at top right, rgba(16, 185, 129, 0.08), transparent 22%),
     linear-gradient(180deg, #08090a 0%, #0b0c0e 48%, #08090a 100%);
+}
+
+body[data-theme='light'] {
+  background:
+    radial-gradient(circle at top left, rgba(113, 112, 255, 0.08), transparent 28%),
+    radial-gradient(circle at top right, rgba(16, 185, 129, 0.04), transparent 22%),
+    linear-gradient(180deg, #f8fafc 0%, #ffffff 48%, #f8fafc 100%);
+}
+
+body[data-theme-type='lightBlue'] {
+  background:
+    radial-gradient(circle at top left, rgba(59, 130, 246, 0.10), transparent 28%),
+    radial-gradient(circle at top right, rgba(147, 197, 253, 0.06), transparent 22%),
+    linear-gradient(180deg, #dbeafe 0%, #eff6ff 48%, #dbeafe 100%);
+}
+
+body[data-theme-type='pink'] {
+  background:
+    radial-gradient(circle at top left, rgba(236, 72, 153, 0.10), transparent 28%),
+    radial-gradient(circle at top right, rgba(249, 168, 212, 0.06), transparent 22%),
+    linear-gradient(180deg, #fce7f3 0%, #fdf2f8 48%, #fce7f3 100%);
+}
+
+body[data-theme-type='rainbowWhite'] {
+  background:
+    radial-gradient(circle at 0% 0%, rgba(239, 68, 68, 0.12), transparent 32%),
+    radial-gradient(circle at 25% 0%, rgba(245, 158, 11, 0.10), transparent 28%),
+    radial-gradient(circle at 50% 0%, rgba(34, 197, 94, 0.08), transparent 28%),
+    radial-gradient(circle at 75% 0%, rgba(59, 130, 246, 0.10), transparent 28%),
+    radial-gradient(circle at 100% 0%, rgba(168, 85, 247, 0.12), transparent 32%),
+    radial-gradient(circle at 50% 100%, rgba(236, 72, 153, 0.08), transparent 35%),
+    linear-gradient(180deg, #fff7ed 0%, #fef9f0 30%, #f0fdf4 60%, #eff6ff 85%, #faf5ff 100%);
 }
 
 body,
@@ -510,6 +546,15 @@ a {
   overflow: hidden;
 }
 
+.project-name-clickable {
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.project-name-clickable:hover {
+  color: #7170ff;
+}
+
 .projects-table .project-cell-text {
   display: block;
   width: 100%;
@@ -563,6 +608,10 @@ a {
 
 .projects-table .ant-table-cell .ant-typography {
   max-width: 100%;
+}
+
+.projects-table .project-row-copied {
+  background-color: rgba(113, 112, 255, 0.08) !important;
 }
 
 .projects-pagination {
@@ -646,14 +695,6 @@ a {
 /* Light Theme Overrides */
 body[data-theme='light'] {
   color: #1f2937;
-  background: #f8fafc;
-}
-
-body[data-theme='light'] {
-  background:
-    radial-gradient(circle at top left, rgba(113, 112, 255, 0.08), transparent 28%),
-    radial-gradient(circle at top right, rgba(16, 185, 129, 0.04), transparent 22%),
-    linear-gradient(180deg, #f8fafc 0%, #ffffff 48%, #f8fafc 100%);
 }
 
 body[data-theme='light'] .shell-sider {
@@ -887,4 +928,36 @@ body[data-theme='light'] .ant-tabs-tab {
 
 body[data-theme='light'] .ant-tabs-tab-active {
   color: #1f2937 !important;
+}
+
+/* LightBlue, Pink, RainbowWhite — cards get solid white background and darker borders */
+body[data-theme-type='lightBlue'] .ant-card,
+body[data-theme-type='pink'] .ant-card,
+body[data-theme-type='rainbowWhite'] .ant-card,
+body[data-theme-type='lightBlue'] .glass-card,
+body[data-theme-type='pink'] .glass-card,
+body[data-theme-type='rainbowWhite'] .glass-card,
+body[data-theme-type='lightBlue'] .hero-card,
+body[data-theme-type='pink'] .hero-card,
+body[data-theme-type='rainbowWhite'] .hero-card,
+body[data-theme-type='lightBlue'] .home-card,
+body[data-theme-type='pink'] .home-card,
+body[data-theme-type='rainbowWhite'] .home-card,
+body[data-theme-type='lightBlue'] .stat-card,
+body[data-theme-type='pink'] .stat-card,
+body[data-theme-type='rainbowWhite'] .stat-card,
+body[data-theme-type='lightBlue'] .projects-card,
+body[data-theme-type='pink'] .projects-card,
+body[data-theme-type='rainbowWhite'] .projects-card {
+  background: #ffffff !important;
+  border-color: rgba(0, 0, 0, 0.18) !important;
+}
+
+body[data-theme-type='lightBlue'] .glass-card .ant-card-head,
+body[data-theme-type='pink'] .glass-card .ant-card-head,
+body[data-theme-type='rainbowWhite'] .glass-card .ant-card-head,
+body[data-theme-type='lightBlue'] .home-card .ant-card-head,
+body[data-theme-type='pink'] .home-card .ant-card-head,
+body[data-theme-type='rainbowWhite'] .home-card .ant-card-head {
+  border-bottom-color: rgba(0, 0, 0, 0.12) !important;
 }

@@ -65,6 +65,7 @@ app.whenReady().then(() => {
       }
     },
     tempDirectory: app.getPath('temp'),
+    previewExportDirectory: path.join(app.getAppPath(), 'Preview_Exports'),
   });
   exportRecordService = createExportRecordService({ dbPath });
   dashboardMetricsService = createDashboardMetricsService({ dbPath });
@@ -127,6 +128,14 @@ app.whenReady().then(() => {
     }
 
     return excelSourceService.importSource(input);
+  });
+
+  ipcMain.handle('sources:delete', (_event, projectId: string, sourceId: string) => {
+    if (!excelSourceService) {
+      throw new Error('Excel 来源服务尚未初始化。');
+    }
+
+    excelSourceService.deleteSource(projectId, sourceId);
   });
 
   ipcMain.handle('masters:list', (_event, projectId: string) => {
@@ -201,6 +210,14 @@ app.whenReady().then(() => {
     return tableDefinitionService.listMasterTableRecords(projectId, tableId);
   });
 
+  ipcMain.handle('masters:delete', (_event, projectId: string, tableId: string) => {
+    if (!tableDefinitionService) {
+      throw new Error('表定义服务尚未初始化。');
+    }
+
+    return tableDefinitionService.deleteMasterTable(projectId, tableId);
+  });
+
   ipcMain.handle('masters:derive', (_event, input: { projectId: string; sourceId: string; sheetId: string }) => {
     if (!tableDefinitionService) {
       throw new Error('表定义服务尚未初始化。');
@@ -247,6 +264,14 @@ app.whenReady().then(() => {
     }
 
     return tableDefinitionService.updateDetailTable(input as never);
+  });
+
+  ipcMain.handle('details:delete', (_event, projectId: string, tableId: string) => {
+    if (!tableDefinitionService) {
+      throw new Error('表定义服务尚未初始化。');
+    }
+
+    return tableDefinitionService.deleteDetailTable(projectId, tableId);
   });
 
   ipcMain.handle('details:derive', (_event, input: { projectId: string; sourceId: string; sheetId: string }) => {

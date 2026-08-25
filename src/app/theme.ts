@@ -147,16 +147,239 @@ export const lightTheme: ThemeConfig = {
   },
 };
 
+// 浅蓝主题配置 — 蓝色背景 + 白色表层
+export const lightBlueTheme: ThemeConfig = {
+  algorithm: theme.defaultAlgorithm,
+  token: {
+    colorPrimary: '#3b82f6',
+    colorInfo: '#3b82f6',
+    colorSuccess: '#059669',
+    colorBgBase: '#dbeafe',
+    colorTextBase: '#1f2937',
+    colorBorder: 'rgba(0,0,0,0.08)',
+    colorSplit: 'rgba(0,0,0,0.06)',
+    borderRadius: 12,
+    wireframe: false,
+    fontFamily:
+      'Inter Variable, SF Pro Display, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif',
+    fontSize: 14,
+    controlHeight: 42,
+    boxShadow:
+      '0 18px 60px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0,0,0,0.04)',
+  },
+  components: {
+    Layout: {
+      bodyBg: '#dbeafe',
+      headerBg: 'rgba(255, 255, 255, 0.88)',
+      siderBg: '#ffffff',
+      triggerBg: '#ffffff',
+      triggerColor: '#1f2937',
+    },
+    Menu: {
+      itemBg: '#ffffff',
+      subMenuItemBg: '#ffffff',
+      itemSelectedBg: 'rgba(59, 130, 246, 0.12)',
+      itemSelectedColor: '#3b82f6',
+      itemBorderRadius: 10,
+    },
+    Card: {
+      colorBgContainer: '#ffffff',
+      colorBorderSecondary: 'rgba(0,0,0,0.08)',
+      headerHeight: 56,
+    },
+    Table: {
+      colorBgContainer: '#ffffff',
+      colorFillAlter: '#eff6ff',
+      colorBorderSecondary: 'rgba(0,0,0,0.06)',
+      headerBg: '#f8fafc',
+      headerColor: '#4b5563',
+      rowHoverBg: 'rgba(59, 130, 246, 0.04)',
+    },
+    Tabs: {
+      itemColor: '#6b7280',
+      itemSelectedColor: '#1f2937',
+      inkBarColor: '#3b82f6',
+    },
+    Button: {
+      primaryShadow: 'none',
+      defaultBorderColor: 'rgba(0,0,0,0.08)',
+      defaultBg: '#f9fafb',
+      defaultColor: '#1f2937',
+      borderRadius: 10,
+    },
+    Input: {
+      colorBgContainer: '#f9fafb',
+      colorBorder: 'rgba(0,0,0,0.08)',
+      activeBorderColor: '#3b82f6',
+      hoverBorderColor: '#60a5fa',
+    },
+    Tag: {
+      defaultBg: 'rgba(59, 130, 246, 0.08)',
+      defaultColor: '#2563eb',
+    },
+  },
+};
+
+// 粉色主题配置 — 粉色背景 + 白色表层
+export const pinkTheme: ThemeConfig = {
+  algorithm: theme.defaultAlgorithm,
+  token: {
+    colorPrimary: '#ec4899',
+    colorInfo: '#ec4899',
+    colorSuccess: '#059669',
+    colorBgBase: '#fce7f3',
+    colorTextBase: '#1f2937',
+    colorBorder: 'rgba(0,0,0,0.08)',
+    colorSplit: 'rgba(0,0,0,0.06)',
+    borderRadius: 12,
+    wireframe: false,
+    fontFamily:
+      'Inter Variable, SF Pro Display, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif',
+    fontSize: 14,
+    controlHeight: 42,
+    boxShadow:
+      '0 18px 60px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0,0,0,0.04)',
+  },
+  components: {
+    Layout: {
+      bodyBg: '#fce7f3',
+      headerBg: 'rgba(255, 255, 255, 0.88)',
+      siderBg: '#ffffff',
+      triggerBg: '#ffffff',
+      triggerColor: '#1f2937',
+    },
+    Menu: {
+      itemBg: '#ffffff',
+      subMenuItemBg: '#ffffff',
+      itemSelectedBg: 'rgba(236, 72, 153, 0.12)',
+      itemSelectedColor: '#ec4899',
+      itemBorderRadius: 10,
+    },
+    Card: {
+      colorBgContainer: '#ffffff',
+      colorBorderSecondary: 'rgba(0,0,0,0.08)',
+      headerHeight: 56,
+    },
+    Table: {
+      colorBgContainer: '#ffffff',
+      colorFillAlter: '#fdf2f8',
+      colorBorderSecondary: 'rgba(0,0,0,0.06)',
+      headerBg: '#f8fafc',
+      headerColor: '#4b5563',
+      rowHoverBg: 'rgba(236, 72, 153, 0.04)',
+    },
+    Tabs: {
+      itemColor: '#6b7280',
+      itemSelectedColor: '#1f2937',
+      inkBarColor: '#ec4899',
+    },
+    Button: {
+      primaryShadow: 'none',
+      defaultBorderColor: 'rgba(0,0,0,0.08)',
+      defaultBg: '#f9fafb',
+      defaultColor: '#1f2937',
+      borderRadius: 10,
+    },
+    Input: {
+      colorBgContainer: '#f9fafb',
+      colorBorder: 'rgba(0,0,0,0.08)',
+      activeBorderColor: '#ec4899',
+      hoverBorderColor: '#f472b6',
+    },
+    Tag: {
+      defaultBg: 'rgba(236, 72, 153, 0.08)',
+      defaultColor: '#db2777',
+    },
+  },
+};
+
+// 彩虹白主题配置 — 彩虹渐变背景 + 白色表层
+export const rainbowWhiteTheme: ThemeConfig = {
+  algorithm: theme.defaultAlgorithm,
+  token: {
+    colorPrimary: '#ef4444',
+    colorInfo: '#3b82f6',
+    colorSuccess: '#22c55e',
+    colorWarning: '#f59e0b',
+    colorError: '#ef4444',
+    colorLink: '#ec4899',
+    colorBgBase: '#fef9f0',
+    colorTextBase: '#1f2937',
+    colorBorder: 'rgba(0,0,0,0.08)',
+    colorSplit: 'rgba(0,0,0,0.06)',
+    borderRadius: 12,
+    wireframe: false,
+    fontFamily:
+      'Inter Variable, SF Pro Display, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif',
+    fontSize: 14,
+    controlHeight: 42,
+    boxShadow:
+      '0 18px 60px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0,0,0,0.04)',
+  },
+  components: {
+    Layout: {
+      bodyBg: '#fef9f0',
+      headerBg: 'rgba(255, 255, 255, 0.88)',
+      siderBg: '#ffffff',
+      triggerBg: '#ffffff',
+      triggerColor: '#1f2937',
+    },
+    Menu: {
+      itemBg: '#ffffff',
+      subMenuItemBg: '#ffffff',
+      itemSelectedBg: 'rgba(239, 68, 68, 0.10)',
+      itemSelectedColor: '#ef4444',
+      itemBorderRadius: 10,
+    },
+    Card: {
+      colorBgContainer: '#ffffff',
+      colorBorderSecondary: 'rgba(0,0,0,0.08)',
+      headerHeight: 56,
+    },
+    Table: {
+      colorBgContainer: '#ffffff',
+      colorFillAlter: '#fef9f0',
+      colorBorderSecondary: 'rgba(0,0,0,0.06)',
+      headerBg: '#f0f9ff',
+      headerColor: '#0369a1',
+      rowHoverBg: 'rgba(59, 130, 246, 0.04)',
+    },
+    Tabs: {
+      itemColor: '#6b7280',
+      itemSelectedColor: '#1f2937',
+      inkBarColor: '#22c55e',
+    },
+    Button: {
+      primaryShadow: 'none',
+      defaultBorderColor: 'rgba(0,0,0,0.08)',
+      defaultBg: '#f9fafb',
+      defaultColor: '#1f2937',
+      borderRadius: 10,
+    },
+    Input: {
+      colorBgContainer: '#f9fafb',
+      colorBorder: 'rgba(0,0,0,0.08)',
+      activeBorderColor: '#3b82f6',
+      hoverBorderColor: '#93c5fd',
+    },
+    Tag: {
+      defaultBg: 'rgba(245, 158, 11, 0.08)',
+      defaultColor: '#d97706',
+    },
+  },
+};
+
 // 主题类型
-export type ThemeType = 'light' | 'dark' | 'system';
+export type ThemeType = 'light' | 'dark' | 'system' | 'lightBlue' | 'pink' | 'rainbowWhite';
 
 const THEME_STORAGE_KEY = 'app-theme-preference';
 
 // 获取存储的主题偏好
 export const getStoredTheme = (): ThemeType => {
   const stored = localStorage.getItem(THEME_STORAGE_KEY);
-  if (stored === 'light' || stored === 'dark' || stored === 'system') {
-    return stored;
+  const validThemes: ThemeType[] = ['light', 'dark', 'system', 'lightBlue', 'pink', 'rainbowWhite'];
+  if (validThemes.includes(stored as ThemeType)) {
+    return stored as ThemeType;
   }
   return 'system';
 };
@@ -173,16 +396,28 @@ export const getSystemTheme = (): 'light' | 'dark' => {
 
 // 获取实际应用的主题
 export const getEffectiveTheme = (theme: ThemeType): 'light' | 'dark' => {
-  if (theme === 'system') {
-    return getSystemTheme();
+  if (theme === 'dark' || theme === 'system' && getSystemTheme() === 'dark') {
+    return 'dark';
   }
-  return theme;
+  return 'light';
 };
 
 // 根据主题类型获取 Ant Design 主题配置
 export const getThemeConfig = (themeType: ThemeType): ThemeConfig => {
-  const effective = getEffectiveTheme(themeType);
-  return effective === 'dark' ? darkTheme : lightTheme;
+  switch (themeType) {
+    case 'lightBlue':
+      return lightBlueTheme;
+    case 'pink':
+      return pinkTheme;
+    case 'rainbowWhite':
+      return rainbowWhiteTheme;
+    case 'dark':
+      return darkTheme;
+    case 'system':
+      return getSystemTheme() === 'dark' ? darkTheme : lightTheme;
+    default:
+      return lightTheme;
+  }
 };
 
 // 兼容旧代码的导出
