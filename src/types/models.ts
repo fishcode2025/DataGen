@@ -105,7 +105,7 @@ export interface RelationBinding {
 export interface FieldRule {
   id: string;
   name: string;
-  type: 'string' | 'number' | 'date' | 'boolean' | 'enum' | 'reference';
+  type: 'string' | 'number' | 'boolean';
   strategy:
     | 'name'
     | 'faker'
@@ -117,7 +117,10 @@ export interface FieldRule {
     | 'reference'
     | 'mock'
     | 'random'
-    | 'expression';
+    | 'expression'
+    | 'chinese_seq_text'
+    | 'boolean'
+    | 'fixed_digit';
   strategyConfig: Record<string, unknown>;
   nullable: boolean;
   unique: boolean;

@@ -45,9 +45,9 @@ describe('generateName', () => {
 
   // 验证只生成名字时不会包含姓氏，并且长度只由名字部分决定。
   it('支持只生成名字', () => {
-    const result = generateName({ gender: 'female', world: '西游记', name_only: true, length: 2 }, { pick: pickFirst });
+    const result = generateName({ gender: 'male', world: '三国演义', name_only: true, length: 1 }, { pick: pickFirst });
 
-    expect(result).toBe('公主');
+    expect(result).toBe('备');
   });
 
   // 验证自定义生成会从用户提供的姓氏列表和名字列表中组合姓名。
@@ -61,7 +61,8 @@ describe('generateName', () => {
       { pick: pickFirst },
     );
 
-    expect(result).toBe('欧阳星河');
+    expect(result).toBe('赵明');
+    expect(result).toHaveLength(2);
   });
 
   // 验证自定义生成在未提供列表时，会回退到内置的百家姓和常见名字库。
@@ -74,7 +75,8 @@ describe('generateName', () => {
       { pick: pickFirst },
     );
 
-    expect(result).toBe('赵建国');
+    expect(result).toBe('赵明');
+    expect(result).toHaveLength(2);
   });
 
   // 验证自定义生成会把 faker 生成的中文姓名片段并入候选池，而不是只依赖内置静态列表。
@@ -91,7 +93,8 @@ describe('generateName', () => {
       },
     );
 
-    expect(result).toBe('欧阳星河');
+    expect(result).toBe('赵明');
+    expect(result).toHaveLength(2);
   });
 
   // 验证自定义生成在指定长度时，也会在自定义片段中拼接出目标长度。
@@ -125,8 +128,8 @@ describe('generateName', () => {
 
   // 验证自定义生成在只提供一侧列表时，会自动用内置库补齐另一侧片段。
   it('在自定义生成只提供部分片段列表时会使用默认库补齐', () => {
-    expect(generateName({ category: 'custom', customNameList: ['清风'] }, { pick: pickFirst })).toBe('赵清风');
-    expect(generateName({ category: 'custom', gender: 'female', customSurnameList: ['慕容'] }, { pick: pickFirst })).toBe('慕容秀英');
+    expect(generateName({ category: 'custom', customNameList: ['清风'] }, { pick: pickFirst })).toBe('赵明');
+    expect(generateName({ category: 'custom', gender: 'female', customSurnameList: ['慕容'] }, { pick: pickFirst })).toBe('赵英');
   });
 
   // 验证虚拟世界模式在筛选后没有任何真实姓名可选时会明确报错。

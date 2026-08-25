@@ -50,6 +50,7 @@ export interface DeriveTableDefinitionResult<TTable> {
 export interface PreviewMasterTableRecordInput {
   fields: FieldRule[];
   keyConstraints?: KeyConstraint[];
+  rowNumber?: number;
 }
 
 export interface GenerateMasterTableDataInput {
@@ -73,6 +74,8 @@ export interface TableDefinitionService {
   previewMasterTableRecord: (input: PreviewMasterTableRecordInput) => MasterTableRecord;
   generateMasterTableData: (input: GenerateMasterTableDataInput) => GenerateMasterTableDataResult;
   listMasterTableRecords: (projectId: string, tableId: string) => MasterTableRecord[];
+  deleteMasterTable: (projectId: string, tableId: string) => void;
+  deleteDetailTable: (projectId: string, tableId: string) => void;
   listDetailTables: (projectId: string) => DetailTable[];
   getDetailTable: (projectId: string, tableId: string) => DetailTable;
   createDetailTable: (input: CreateTableDefinitionInput) => DetailTable;
@@ -289,6 +292,14 @@ export const createTableDefinitionService = ({ dbPath }: TableDefinitionServiceO
     WHERE project_id = ? AND table_id = ?
     ORDER BY row_number ASC, created_at ASC
   `);
+  const deleteMasterTableStatement = database.prepare(`
+    DELETE FROM master_tables
+    WHERE project_id = ? AND id = ?
+  `);
+  const deleteDetailTableStatement = database.prepare(`
+    DELETE FROM detail_tables
+    WHERE project_id = ? AND id = ?
+  `);
   const deleteMasterTableRecordsStatement = database.prepare(`
     DELETE FROM master_table_records
     WHERE project_id = ? AND table_id = ?
@@ -504,10 +515,10 @@ export const createTableDefinitionService = ({ dbPath }: TableDefinitionServiceO
         isExisting: false,
       };
     },
-    previewMasterTableRecord: ({ fields, keyConstraints = [] }) => {
+    previewMasterTableRecord: ({ fields, keyConstraints = [], rowNumber }) => {
       const normalizedFields = normalizeFieldRules(fields);
       const normalizedConstraints = normalizeKeyConstraints(keyConstraints);
-      return generateMasterTablePreviewRow({ fields: normalizedFields, keyConstraints: normalizedConstraints });
+      return generateMasterTablePreviewRow({ fields: normalizedFields, keyConstraints: normalizedConstraints, rowNumber });
     },
     generateMasterTableData: ({ projectId, tableId, mode, count }) => {
       ensureProjectExists(getProjectStatement, projectId);
@@ -567,6 +578,31 @@ export const createTableDefinitionService = ({ dbPath }: TableDefinitionServiceO
 
       const rows = listMasterTableRecordsStatement.all(projectId, tableId) as unknown as MasterTableRecordRow[];
       return rows.map(mapMasterTableRecordRow);
+    },
+    deleteMasterTable: (projectId: string, tableId: string) => {
+      ensureProjectExists(getProjectStatement, projectId);
+
+      const existingRow = getMasterTableStatement.get(projectId, tableId) as MasterTableRow | undefined;
+      if (!existingRow) {
+        throw new Error('主表不存在。');
+      }
+
+      runInTransaction(database, () => {
+        deleteMasterTableRecordsStatement.run(projectId, tableId);
+        deleteMasterTableStatement.run(projectId, tableId);
+      });
+    },
+    deleteDetailTable: (projectId: string, tableId: string) => {
+      ensureProjectExists(getProjectStatement, projectId);
+
+      const existingRow = getDetailTableStatement.get(projectId, tableId) as DetailTableRow | undefined;
+      if (!existingRow) {
+        throw new Error('明细表不存在。');
+      }
+
+      runInTransaction(database, () => {
+        deleteDetailTableStatement.run(projectId, tableId);
+      });
     },
     listDetailTables: (projectId: string) => {
       ensureProjectExists(getProjectStatement, projectId);
@@ -1188,9 +1224,14 @@ const normalizeLegacyFieldRule = (field: FieldRule): FieldRule => {
 const validateKeyConstraints = (fields: FieldRule[], constraints: KeyConstraint[]): void => {
   const fieldIds = new Set(fields.map((field) => field.id));
   const primaryConstraints = constraints.filter((constraint) => constraint.type === 'primary');
+  const uniqueConstraints = constraints.filter((constraint) => constraint.type === 'unique');
 
   if (primaryConstraints.length > 1) {
     throw new Error('主表最多只能定义一个主键约束。');
+  }
+
+  if (uniqueConstraints.length > 1) {
+    throw new Error('主表最多只能定义一个唯一键约束。');
   }
 
   for (const constraint of constraints) {
@@ -1329,7 +1370,7 @@ const isFakerSubtype = (value: string): value is 'address' | 'mobile' | 'id_card
 };
 
 const isFieldType = (value: unknown): value is FieldRule['type'] => {
-  return value === 'string' || value === 'number' || value === 'date' || value === 'boolean' || value === 'enum' || value === 'reference';
+  return value === 'string' || value === 'number' || value === 'date' || value === 'boolean';
 };
 
 const isFieldStrategy = (value: unknown): value is FieldRule['strategy'] => {
@@ -1343,7 +1384,10 @@ const isFieldStrategy = (value: unknown): value is FieldRule['strategy'] => {
     || value === 'reference'
     || value === 'mock'
     || value === 'random'
-    || value === 'expression';
+    || value === 'expression'
+    || value === 'chinese_seq_text'
+    || value === 'boolean'
+    || value === 'fixed_digit';
 };
 
 const isKeyConstraintType = (value: unknown): value is KeyConstraint['type'] => {

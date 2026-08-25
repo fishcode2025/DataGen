@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 import ExcelJS from 'exceljs';
@@ -52,10 +51,11 @@ interface AssemblyPreviewServiceOptions {
     listMasterTables: (projectId: string) => MasterTable[];
     listDetailTables: (projectId: string) => DetailTable[];
     listMasterTableRecords: (projectId: string, tableId: string) => MasterTableRecord[];
-    previewMasterTableRecord: (input: { fields: FieldRule[]; keyConstraints?: MasterTable['keyConstraints'] }) => MasterTableRecord;
+    previewMasterTableRecord: (input: { fields: FieldRule[]; keyConstraints?: MasterTable['keyConstraints']; rowNumber?: number }) => MasterTableRecord;
   };
   openFile: (filePath: string) => Promise<void>;
   tempDirectory?: string;
+  previewExportDirectory?: string;
 }
 
 export const createAssemblyPreviewService = ({
@@ -63,7 +63,10 @@ export const createAssemblyPreviewService = ({
   tableDefinitionService,
   openFile,
   tempDirectory,
+  previewExportDirectory,
 }: AssemblyPreviewServiceOptions): AssemblyPreviewService => {
+  let lastPreviewPath: string | null = null;
+
   return {
     generatePreview: async ({ projectId, planId }) => {
       const workbookOutput = await buildAssemblyWorkbookOutput({
@@ -74,7 +77,11 @@ export const createAssemblyPreviewService = ({
       });
       const fileResult = await generateAssemblyPreviewFile({
         workbook: workbookOutput.workbook,
-        writeTempFile: async (nextWorkbook) => writePreviewWorkbook(nextWorkbook, tempDirectory),
+        writeTempFile: async (nextWorkbook) => {
+          const filePath = await writePreviewWorkbook(nextWorkbook, { previewExportDirectory, tempDirectory, lastPreviewPath });
+          lastPreviewPath = filePath;
+          return filePath;
+        },
         openFile,
       });
 
@@ -175,9 +182,6 @@ const buildWorkbookAssemblyPlan = (
     }
   }
 
-  // 调试日志：打印完整的 plan 数据
-  console.log('[DEBUG] buildWorkbookAssemblyPlan - Full plan data:', JSON.stringify(plan, null, 2));
-
   return {
     id: plan.id,
     projectId: plan.projectId,
@@ -185,15 +189,6 @@ const buildWorkbookAssemblyPlan = (
     sheetPlans: orderedSheets.map((sheet) => {
       const detailTable = sheet.tableType === 'detail' ? detailTableMap.get(sheet.tableId) : undefined;
       const sharedGroupName = sharedGroupNamesBySheetId.get(sheet.id)?.[0];
-
-      // 调试日志：打印 sheet 级别的共享组信息
-      console.log('[DEBUG] buildWorkbookAssemblyPlan sheet:', {
-        sheetId: sheet.id,
-        sheetName: sheet.sheetName,
-        tableType: sheet.tableType,
-        sharedGroupName,
-        slotSampling: sheet.slotSampling,
-      });
 
       return {
         sheetName: sheet.sheetName,
@@ -216,16 +211,6 @@ const buildWorkbookAssemblyPlan = (
           ? sheet.slotSampling.map((slotConfig) => {
               const shouldHaveSharedGroup = slotConfig.sampleCount === 1;
               const finalSharedGroup = shouldHaveSharedGroup ? slotConfig.sharedGroup : undefined;
-              
-              // 调试日志：打印每个槽位的最终配置
-              console.log('[DEBUG] Slot sampling config:', {
-                slot: slotConfig.slot,
-                slotLabel: slotConfig.slotLabel,
-                sampleCount: slotConfig.sampleCount,
-                originalSharedGroup: slotConfig.sharedGroup,
-                shouldHaveSharedGroup,
-                finalSharedGroup,
-              });
               
               return {
                 slot: slotConfig.slot,
@@ -321,7 +306,7 @@ const buildRequiredMasterRowCounts = (
 const buildPreviewMasterRows = (
   table: MasterTable,
   count: number,
-  previewMasterTableRecord: (input: { fields: FieldRule[]; keyConstraints?: MasterTable['keyConstraints'] }) => MasterTableRecord,
+  previewMasterTableRecord: (input: { fields: FieldRule[]; keyConstraints?: MasterTable['keyConstraints']; rowNumber?: number }) => MasterTableRecord,
 ): Array<{ rowId: string; values: Record<string, unknown> }> => {
   return Array.from({ length: Math.max(1, count) }, (_item, index) => {
     const row = previewMasterTableRecord({
@@ -340,7 +325,7 @@ const hydrateDetailOwnFields = (
   preview: WorkbookPreview,
   orderedSheets: AssemblyPlan['sheets'],
   detailTableMap: Map<string, DetailTable>,
-  previewMasterTableRecord: (input: { fields: FieldRule[]; keyConstraints?: MasterTable['keyConstraints'] }) => MasterTableRecord,
+  previewMasterTableRecord: (input: { fields: FieldRule[]; keyConstraints?: MasterTable['keyConstraints']; rowNumber?: number }) => MasterTableRecord,
 ): void => {
   for (const sheet of orderedSheets) {
     if (sheet.tableType !== 'detail') {
@@ -363,10 +348,11 @@ const hydrateDetailOwnFields = (
       continue;
     }
 
-    for (const row of previewSheet.rows) {
+    for (const [index, row] of previewSheet.rows.entries()) {
       const generatedRecord = previewMasterTableRecord({
         fields: ownFields,
         keyConstraints: [],
+        rowNumber: index + 1,
       });
 
       for (const field of ownFields) {
@@ -396,18 +382,126 @@ const buildPreviewWorkbook = (
       worksheet.addRow(headerNames);
     }
 
-    for (const row of previewRows) {
-      worksheet.addRow(headerKeys.map((key) => row[key] ?? ''));
+    const masterFieldIds = sheet.tableType === 'detail'
+      ? getMasterFieldIdsFromRefs(detailTableMap.get(sheet.tableId))
+      : new Set<string>();
+
+    if (sheet.expandMode === 'flat' || masterFieldIds.size === 0) {
+      // 平铺模式：逐行完整输出
+      for (const row of previewRows) {
+        worksheet.addRow(headerKeys.map((key) => row[key] ?? ''));
+      }
+    } else if (sheet.expandMode === 'nested') {
+      // 嵌套模式：按主表引用字段分组，重复值只显示在第一行
+      writeGroupedRows(worksheet, previewRows, headerKeys, masterFieldIds, false);
+    } else if (sheet.expandMode === 'grouped') {
+      // 分组模式：先排序再按主表引用字段分组
+      const sortedRows = [...previewRows].sort((left, right) => {
+        const leftKey = computeMasterKey(left, masterFieldIds);
+        const rightKey = computeMasterKey(right, masterFieldIds);
+        return leftKey.localeCompare(rightKey);
+      });
+      writeGroupedRows(worksheet, sortedRows, headerKeys, masterFieldIds, true);
     }
   }
 
   return workbook;
 };
 
-const writePreviewWorkbook = async (workbook: ExcelJS.Workbook, baseDirectory?: string): Promise<string> => {
-  const rootDirectory = baseDirectory ?? tmpdir();
+const getMasterFieldIdsFromRefs = (detailTable: DetailTable | undefined): Set<string> => {
+  const ids = new Set<string>();
+  if (!detailTable) {
+    return ids;
+  }
+
+  for (const ref of detailTable.references) {
+    for (const slot of ref.slots) {
+      for (const mapping of slot.fieldMappings) {
+        ids.add(mapping.detailFieldId);
+      }
+    }
+  }
+
+  return ids;
+};
+
+const computeMasterKey = (row: Record<string, string>, masterFieldIds: Set<string>): string => {
+  return Array.from(masterFieldIds).map((id) => row[id] ?? '').join('|');
+};
+
+const writeGroupedRows = (
+  worksheet: ExcelJS.Worksheet,
+  rows: Array<Record<string, string>>,
+  headerKeys: string[],
+  masterFieldIds: Set<string>,
+  useRowMerge: boolean,
+): void => {
+  let lastMasterKey = '';
+  let mergeStartRow = -1;
+
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index] as Record<string, string>;
+    const masterKey = masterFieldIds.size > 0 ? computeMasterKey(row, masterFieldIds) : String(index);
+
+    if (index === 0) {
+      worksheet.addRow(headerKeys.map((key) => row[key] ?? ''));
+      lastMasterKey = masterKey;
+      mergeStartRow = worksheet.rowCount;
+    } else if (masterKey === lastMasterKey) {
+      const values = headerKeys.map((key) => (masterFieldIds.has(key) ? '' : (row[key] ?? '')));
+      worksheet.addRow(values);
+    } else {
+      if (useRowMerge && mergeStartRow > 0) {
+        const mergeEndRow = worksheet.rowCount;
+        const mergeColumnCount = headerKeys.filter((key) => masterFieldIds.has(key)).length;
+        if (mergeColumnCount > 0 && mergeEndRow > mergeStartRow) {
+          for (let col = 0; col < headerKeys.length; col++) {
+            if (masterFieldIds.has(headerKeys[col] as string)) {
+              worksheet.mergeCells(mergeStartRow, col + 1, mergeEndRow, col + 1);
+            }
+          }
+        }
+      }
+
+      worksheet.addRow(headerKeys.map((key) => row[key] ?? ''));
+      lastMasterKey = masterKey;
+      mergeStartRow = worksheet.rowCount;
+    }
+  }
+
+  // Merge cells for the last group
+  if (useRowMerge && mergeStartRow > 0) {
+    const mergeEndRow = worksheet.rowCount;
+    if (mergeEndRow > mergeStartRow) {
+      for (let col = 0; col < headerKeys.length; col++) {
+        if (masterFieldIds.has(headerKeys[col] as string)) {
+          worksheet.mergeCells(mergeStartRow, col + 1, mergeEndRow, col + 1);
+        }
+      }
+    }
+  }
+};
+
+const writePreviewWorkbook = async (
+  workbook: ExcelJS.Workbook,
+  options?: { previewExportDirectory?: string; tempDirectory?: string; lastPreviewPath?: string | null },
+): Promise<string> => {
+  const { previewExportDirectory: exportDir, tempDirectory: tmpDir, lastPreviewPath: lastPath } = options ?? {};
+
+  if (exportDir) {
+    await mkdir(exportDir, { recursive: true });
+    if (lastPath) {
+      await rm(lastPath, { force: true }).catch(() => {});
+    }
+    const filePath = path.join(exportDir, `assembly-preview-${Date.now()}.xlsx`);
+    await workbook.xlsx.writeFile(filePath);
+    return filePath;
+  }
+
+  const rootDirectory = tmpDir ?? require('node:os').tmpdir();
   await mkdir(rootDirectory, { recursive: true });
-  const previewDirectory = await mkdtemp(path.join(rootDirectory, 'data-gen-preview-'));
+  const previewDirectory = path.join(rootDirectory, `data-gen-preview-${Date.now()}`);
+  await mkdir(previewDirectory, { recursive: true });
   const filePath = path.join(previewDirectory, `assembly-preview-${Date.now()}.xlsx`);
   await workbook.xlsx.writeFile(filePath);
   return filePath;

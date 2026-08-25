@@ -146,6 +146,7 @@ interface Window {
       sourceId: string,
     ) => Promise<import('@/types/models').ExcelSource>;
     importExcelSource: (input: ImportExcelSourceInput) => Promise<ImportExcelSourceResult>;
+    deleteExcelSource: (projectId: string, sourceId: string) => Promise<void>;
     listMasterTables: (projectId: string) => Promise<import('@/types/models').MasterTable[]>;
     getMasterTable: (projectId: string, tableId: string) => Promise<import('@/types/models').MasterTable>;
     createMasterTable: (input: CreateTableDefinitionInput) => Promise<import('@/types/models').MasterTable>;
@@ -153,11 +154,13 @@ interface Window {
     previewMasterTableRecord: (input: PreviewMasterTableRecordInput) => Promise<import('@/types/models').MasterTableRecord>;
     generateMasterTableData: (input: GenerateMasterTableDataInput) => Promise<GenerateMasterTableDataResult>;
     listMasterTableRecords: (projectId: string, tableId: string) => Promise<import('@/types/models').MasterTableRecord[]>;
+    deleteMasterTable: (projectId: string, tableId: string) => Promise<void>;
     deriveMasterTable: (input: DeriveTableDefinitionInput) => Promise<DeriveMasterTableResult>;
     listDetailTables: (projectId: string) => Promise<import('@/types/models').DetailTable[]>;
     getDetailTable: (projectId: string, tableId: string) => Promise<import('@/types/models').DetailTable>;
     createDetailTable: (input: CreateTableDefinitionInput) => Promise<import('@/types/models').DetailTable>;
     updateDetailTable: (input: UpdateDetailTableInput) => Promise<import('@/types/models').DetailTable>;
+    deleteDetailTable: (projectId: string, tableId: string) => Promise<void>;
     deriveDetailTable: (input: DeriveTableDefinitionInput) => Promise<DeriveDetailTableResult>;
     listAssemblyPlans: (projectId: string) => Promise<import('@/types/models').AssemblyPlan[]>;
     getAssemblyPlan: (projectId: string, planId: string) => Promise<import('@/types/models').AssemblyPlan>;

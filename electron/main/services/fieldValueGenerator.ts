@@ -20,6 +20,11 @@ export interface RandomDecimalFieldConfig {
   precision?: number;
 }
 
+export interface FixedDigitFieldConfig {
+  type: 'fixed_digit';
+  digits: number;
+}
+
 export interface EnumPickFieldConfig {
   type: 'enum_pick';
   values: readonly string[];
@@ -35,6 +40,7 @@ export type FieldValueGeneratorConfig =
   | FakerFieldConfig
   | RandomIntFieldConfig
   | RandomDecimalFieldConfig
+  | FixedDigitFieldConfig
   | EnumPickFieldConfig
   | DateRangeFieldConfig;
 
@@ -76,6 +82,7 @@ const ID_CARD_WEIGHTS = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2] as
 export function generateFieldValue(config: FakerFieldConfig, dependencies?: FieldValueGeneratorDependencies): string;
 export function generateFieldValue(config: RandomIntFieldConfig, dependencies?: FieldValueGeneratorDependencies): number;
 export function generateFieldValue(config: RandomDecimalFieldConfig, dependencies?: FieldValueGeneratorDependencies): string;
+export function generateFieldValue(config: FixedDigitFieldConfig, dependencies?: FieldValueGeneratorDependencies): number;
 export function generateFieldValue(config: EnumPickFieldConfig, dependencies?: FieldValueGeneratorDependencies): string;
 export function generateFieldValue(config: DateRangeFieldConfig, dependencies?: FieldValueGeneratorDependencies): string;
 export function generateFieldValue(
@@ -92,6 +99,8 @@ export function generateFieldValue(
       return generateRandomInteger(config, random);
     case 'random_decimal':
       return generateRandomDecimal(config, random);
+    case 'fixed_digit':
+      return generateFixedDigit(config, random);
     case 'enum_pick':
       return generateEnumPick(config, faker);
     case 'date_range':
@@ -197,6 +206,16 @@ const generateRandomDecimal = (config: RandomDecimalFieldConfig, random: () => n
   const rounded = Math.min(config.max, Math.round(raw * factor) / factor);
 
   return rounded.toFixed(precision);
+};
+
+const generateFixedDigit = (config: FixedDigitFieldConfig, random: () => number): number => {
+  if (!Number.isInteger(config.digits) || config.digits < 1 || config.digits > 15) {
+    throw new Error('fixed_digit requires digits to be an integer between 1 and 15.');
+  }
+
+  const min = 10 ** (config.digits - 1);
+  const max = 10 ** config.digits - 1;
+  return Math.floor(nextRandomRatio(random) * (max - min + 1)) + min;
 };
 
 const generateEnumPick = (config: EnumPickFieldConfig, faker: Faker): string => {

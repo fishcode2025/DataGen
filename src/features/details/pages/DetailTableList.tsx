@@ -18,6 +18,7 @@ import {
   ArrowRightOutlined,
   LinkOutlined,
 } from '@ant-design/icons';
+import { getErrorMessage } from '@/utils/error';
 import { ContentSection } from '@/components/page/ContentSection';
 import type { DetailTable } from '@/types/models';
 
@@ -230,6 +231,4 @@ export const DetailTableList = ({ projectId, onSelect }: DetailTableListProps) =
   );
 };
 
-const getErrorMessage = (error: unknown, fallbackMessage: string): string => {
-  return error instanceof Error ? error.message : fallbackMessage;
-};
+

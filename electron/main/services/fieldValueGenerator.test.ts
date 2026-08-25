@@ -102,6 +102,43 @@ describe('generateFieldValue', () => {
     );
   });
 
+  it('支持生成固定位整数（4 位）', () => {
+    const values = Array.from({ length: 32 }, () => generateFieldValue({ type: 'fixed_digit', digits: 4 }));
+
+    for (const value of values) {
+      expect(Number.isInteger(value)).toBe(true);
+      expect(value).toBeGreaterThanOrEqual(1000);
+      expect(value).toBeLessThanOrEqual(9999);
+    }
+  });
+
+  it('支持生成固定位整数（1 位）', () => {
+    const values = Array.from({ length: 32 }, () => generateFieldValue({ type: 'fixed_digit', digits: 1 }));
+
+    for (const value of values) {
+      expect(value).toBeGreaterThanOrEqual(0);
+      expect(value).toBeLessThanOrEqual(9);
+    }
+  });
+
+  it('支持生成固定位整数（15 位）', () => {
+    const values = Array.from({ length: 32 }, () => generateFieldValue({ type: 'fixed_digit', digits: 15 }));
+
+    for (const value of values) {
+      expect(value).toBeGreaterThanOrEqual(10 ** 14);
+      expect(value).toBeLessThanOrEqual(10 ** 15 - 1);
+    }
+  });
+
+  it('固定位整数 digits 超出范围会抛出错误', () => {
+    expect(() => generateFieldValue({ type: 'fixed_digit', digits: 0 })).toThrow(
+      'fixed_digit requires digits to be an integer between 1 and 15.',
+    );
+    expect(() => generateFieldValue({ type: 'fixed_digit', digits: 16 })).toThrow(
+      'fixed_digit requires digits to be an integer between 1 and 15.',
+    );
+  });
+
   it('在注入非法随机源时会抛出错误', () => {
     expect(() => generateFieldValue({ type: 'random_int', min: 1, max: 3 }, { random: () => 1 })).toThrow(
       'random dependency must return a finite number in the range [0, 1).',

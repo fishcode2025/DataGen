@@ -33,6 +33,7 @@ import {
   PlusOutlined,
   DownOutlined,
 } from '@ant-design/icons';
+import { getErrorMessage } from '@/utils/error';
 import { ContentSection } from '@/components/page/ContentSection';
 import type { AssemblyPlan, DetailTable, MasterTable, PlanSheet, SharedGroup, SlotSamplingConfig } from '@/types/models';
 
@@ -62,7 +63,7 @@ export const AssemblyPlanDetail = ({ projectId, planId, onBack, onPreview, onExp
   const [previewSheetCount, setPreviewSheetCount] = useState(0);
   const [previewRecordCount, setPreviewRecordCount] = useState(0);
   const [exportFileName, setExportFileName] = useState('');
-  const [exportDirectory, setExportDirectory] = useState('/Users/demo/Exports');
+  const [exportDirectory, setExportDirectory] = useState('D:/DataGen-main/Export');
   const [exportPath, setExportPath] = useState('');
   const [exportSheetCount, setExportSheetCount] = useState(0);
   const [exportRecordCount, setExportRecordCount] = useState(0);
@@ -450,13 +451,8 @@ export const AssemblyPlanDetail = ({ projectId, planId, onBack, onPreview, onExp
     setIsSaving(true);
 
     try {
-      const updateAssemblyPlan = getUpdateAssemblyPlan(window.desktopApi);
-      if (!updateAssemblyPlan) {
-        throw new Error('当前桌面桥接未包含 updateAssemblyPlan，请重启应用后重试保存。');
-      }
-
       const normalizedDraft = normalizeAssemblyPlanForEditor(nextDraft);
-      const savedPlan = normalizeAssemblyPlanForEditor(await updateAssemblyPlan({
+      const savedPlan = normalizeAssemblyPlanForEditor(await window.desktopApi.updateAssemblyPlan({
         projectId,
         planId: normalizedDraft.id,
         name: normalizedDraft.name,
@@ -1214,11 +1210,6 @@ const validateAssemblyPlanDraft = (
         if (slotConfig.sampleCount < 1 || !Number.isInteger(slotConfig.sampleCount)) {
           issues.push(`槽位「${slotConfig.slotLabel || slotConfig.slot}」的取样数量必须为大于 0 的整数。`);
         }
-
-        // 只有 sampleCount=1 才能配置 sharedGroup
-        if (slotConfig.sharedGroup && slotConfig.sampleCount !== 1) {
-          issues.push(`槽位「${slotConfig.slotLabel || slotConfig.slot}」的取样数量为 ${slotConfig.sampleCount}，只有取样数量为 1 时才能配置共享组。`);
-        }
       }
     }
   }
@@ -1242,16 +1233,4 @@ const validateAssemblyPlanDraft = (
   return Array.from(new Set(issues));
 };
 
-const getUpdateAssemblyPlan = (
-  desktopApi: Window['desktopApi'],
-): Window['desktopApi']['updateAssemblyPlan'] | null => {
-  const updateAssemblyPlan = (desktopApi as Window['desktopApi'] & {
-    updateAssemblyPlan?: Window['desktopApi']['updateAssemblyPlan'];
-  }).updateAssemblyPlan;
 
-  return typeof updateAssemblyPlan === 'function' ? updateAssemblyPlan : null;
-};
-
-const getErrorMessage = (error: unknown, fallbackMessage: string): string => {
-  return error instanceof Error ? error.message : fallbackMessage;
-};

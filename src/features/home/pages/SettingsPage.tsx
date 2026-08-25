@@ -1,4 +1,4 @@
-import { Button, Form, Input, List, Select, Space, Switch, Typography, message, Radio } from 'antd';
+import { Button, Form, Input, List, Modal, Select, Space, Switch, Typography, message, Radio } from 'antd';
 import { SaveOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useEffect, useState } from 'react';
 import { getStoredTheme, setStoredTheme, type ThemeType } from '@/app/theme';
@@ -7,8 +7,8 @@ import { PageHeader } from '@/components/page/PageHeader';
 import { PageLayout } from '@/components/page/PageLayout';
 
 const defaultSettings = {
-  exportPath: '/Users/demo/Exports',
-  previewCount: 200,
+  exportPath: 'D:/DataGen-main/Export',
+  previewCount: 100,
   autoOpen: true,
   defaultDataCount: 1000,
   defaultStrategy: 'mock',
@@ -39,8 +39,22 @@ export const SettingsPage = () => {
   };
 
   const handleReset = () => {
-    form.setFieldsValue(defaultSettings);
-    message.info('已恢复默认设置');
+    Modal.confirm({
+      title: '确认重置',
+      content: '确定要将通用设置恢复为默认值吗？',
+      okText: '确认',
+      cancelText: '取消',
+      onOk: () => {
+        form.setFieldsValue(defaultSettings);
+        const defaultTheme: ThemeType = 'system';
+        setTheme(defaultTheme);
+        setStoredTheme(defaultTheme);
+        if ((window as Window & { setThemeType?: (t: ThemeType) => void }).setThemeType) {
+          (window as Window & { setThemeType?: (t: ThemeType) => void }).setThemeType!(defaultTheme);
+        }
+        message.info('已恢复默认设置');
+      },
+    });
   };
 
   return (
@@ -51,10 +65,13 @@ export const SettingsPage = () => {
         <ContentSection title="通用设置">
           <Form form={form} layout="vertical" onFinish={handleSave} initialValues={defaultSettings}>
             <Form.Item label="界面主题">
-              <Radio.Group value={theme} onChange={(e) => handleThemeChange(e.target.value)}>
+              <Radio.Group value={theme} onChange={(e) => handleThemeChange(e.target.value as ThemeType)}>
                 <Radio.Button value="system">跟随系统</Radio.Button>
                 <Radio.Button value="light">浅色</Radio.Button>
                 <Radio.Button value="dark">深色</Radio.Button>
+                <Radio.Button value="lightBlue">浅蓝色</Radio.Button>
+                <Radio.Button value="pink">粉色</Radio.Button>
+                <Radio.Button value="rainbowWhite">彩虹白</Radio.Button>
               </Radio.Group>
             </Form.Item>
             <Form.Item name="exportPath" label="默认导出目录">
@@ -66,7 +83,6 @@ export const SettingsPage = () => {
                   { value: 10, label: '10 条' },
                   { value: 50, label: '50 条' },
                   { value: 100, label: '100 条' },
-                  { value: 200, label: '200 条' },
                   { value: 500, label: '500 条' },
                 ]}
               />

@@ -184,7 +184,7 @@ describe('createTableDefinitionService', () => {
         {
           id: 'field-created-at',
           name: '注册日期',
-          type: 'date',
+          type: 'string',
           strategy: 'date_range',
           strategyConfig: { from: '2026-01-01', to: '2026-01-31' },
           nullable: false,
@@ -255,7 +255,7 @@ describe('createTableDefinitionService', () => {
         {
           ...derived.table.fields[2]!,
           name: '账户类型',
-          type: 'enum',
+          type: 'string',
           order: 3,
           strategy: 'random',
           strategyConfig: { values: ['储蓄', '信用卡'] },

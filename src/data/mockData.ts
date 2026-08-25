@@ -170,7 +170,7 @@ export const mockMasterTables: MasterTable[] = [
       {
         id: 'field-006',
         name: '账户类型',
-        type: 'enum',
+        type: 'string',
         strategy: 'random',
         strategyConfig: { values: ['储蓄', '信用卡', '理财'] },
         nullable: false,
@@ -219,7 +219,7 @@ export const mockDetailTables: DetailTable[] = [
       {
         id: 'field-009',
         name: '通话类型',
-        type: 'enum',
+        type: 'string',
         strategy: 'random',
         strategyConfig: { values: ['本地', '长途', '漫游'] },
         nullable: false,

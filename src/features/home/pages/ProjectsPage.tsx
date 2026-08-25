@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Button,
+  Descriptions,
   Form,
   Input,
   Modal,
   Pagination,
   Popconfirm,
   Space,
+  Spin,
   Table,
+  Tag,
   Typography,
   type TableColumnsType,
   message,
@@ -16,16 +19,22 @@ import {
   PlusOutlined,
   SearchOutlined,
   FolderOpenOutlined,
-  EditOutlined,
   CopyOutlined,
+  SnippetsOutlined,
   DeleteOutlined,
-  ArrowRightOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { ContentSection } from '@/components/page/ContentSection';
 import { PageHeader } from '@/components/page/PageHeader';
 import { PageLayout } from '@/components/page/PageLayout';
-import type { Project } from '@/types/models';
+import { getErrorMessage } from '@/utils/error';
+import type {
+  AssemblyPlan,
+  DetailTable,
+  ExcelSource,
+  MasterTable,
+  Project,
+} from '@/types/models';
 
 export const ProjectsPage = () => {
   const navigate = useNavigate();
@@ -35,7 +44,17 @@ export const ProjectsPage = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
+  const [clipboardProject, setClipboardProject] = useState<Project | null>(null);
+  const [editingProject, setEditingProject] = useState<Project | null>(null);
+  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+  const [detailProject, setDetailProject] = useState<Project | null>(null);
+  const [detailExcelSources, setDetailExcelSources] = useState<ExcelSource[]>([]);
+  const [detailMasterTables, setDetailMasterTables] = useState<MasterTable[]>([]);
+  const [detailDetailTables, setDetailDetailTables] = useState<DetailTable[]>([]);
+  const [detailAssemblyPlans, setDetailAssemblyPlans] = useState<AssemblyPlan[]>([]);
+  const [isDetailLoading, setIsDetailLoading] = useState(false);
   const [createForm] = Form.useForm();
+  const [editForm] = Form.useForm();
   const [projects, setProjects] = useState<Project[]>([]);
   const pageSize = 10;
 
@@ -93,12 +112,90 @@ export const ProjectsPage = () => {
     }
   };
 
-  const handleEdit = (project: Project) => {
-    message.info(`编辑项目: ${project.name}`);
+  const handleOpenProject = (_projectId: string) => {
+    navigate(`/workbench/${_projectId}`);
+  };
+
+  const handleShowDetail = useCallback(async (project: Project) => {
+    setDetailProject(project);
+    setIsDetailModalOpen(true);
+    setIsDetailLoading(true);
+
+    try {
+      const [sources, masters, details, plans] = await Promise.all([
+        window.desktopApi.listExcelSources(project.id),
+        window.desktopApi.listMasterTables(project.id),
+        window.desktopApi.listDetailTables(project.id),
+        window.desktopApi.listAssemblyPlans(project.id),
+      ]);
+      setDetailExcelSources(sources);
+      setDetailMasterTables(masters);
+      setDetailDetailTables(details);
+      setDetailAssemblyPlans(plans);
+    } catch (error) {
+      message.error(getErrorMessage(error, '加载项目详情失败'));
+    } finally {
+      setIsDetailLoading(false);
+    }
+  }, []);
+
+  const handleCloseDetail = () => {
+    setIsDetailModalOpen(false);
+    setDetailProject(null);
+  };
+
+  const handleRename = (project: Project) => {
+    setEditingProject(project);
+    editForm.setFieldsValue({ name: project.name, description: project.description });
+  };
+
+  const handleEditSubmit = async (values: { name: string; description?: string }) => {
+    if (!editingProject) return;
+
+    setIsSubmitting(true);
+    try {
+      const updated = await window.desktopApi.updateProject(editingProject.id, values);
+      setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      message.success('项目重命名成功');
+      setEditingProject(null);
+      editForm.resetFields();
+    } catch (error) {
+      message.error(getErrorMessage(error, '项目重命名失败'));
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleCopy = (project: Project) => {
-    message.info(`复制功能暂未开放，将在项目配置持久化完成后支持：${project.name}`);
+    if (clipboardProject?.id === project.id) {
+      setClipboardProject(null);
+      message.info(`已取消复制: ${project.name}`);
+      return;
+    }
+    setClipboardProject(project);
+    message.success(`已复制: ${project.name}`);
+  };
+
+  const handlePaste = async () => {
+    if (!clipboardProject) return;
+
+    setIsSubmitting(true);
+    const newName = `${clipboardProject.name} - 副本`;
+
+    try {
+      const created = await window.desktopApi.createProject({
+        name: newName,
+        description: clipboardProject.description,
+      });
+      setProjects((prev) => [created, ...prev]);
+      setCurrentPage(1);
+      message.success(`已粘贴项目: ${created.name}`);
+      setClipboardProject(null);
+    } catch (error) {
+      message.error(getErrorMessage(error, '粘贴项目失败'));
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleDelete = async (projectId: string) => {
@@ -115,10 +212,6 @@ export const ProjectsPage = () => {
     }
   };
 
-  const handleOpenProject = (_projectId: string) => {
-    navigate(`/workbench/${_projectId}`);
-  };
-
   const columns: TableColumnsType<Project> = [
     {
       title: '项目名称',
@@ -126,10 +219,14 @@ export const ProjectsPage = () => {
       key: 'name',
       width: 200,
       ellipsis: true,
-      render: (text: string) => (
+      render: (text: string, record: Project) => (
         <div className="project-name-cell">
           <FolderOpenOutlined style={{ color: '#7170ff' }} />
-          <Typography.Text ellipsis className="project-name-text">
+          <Typography.Text
+            ellipsis
+            className="project-name-text project-name-clickable"
+            onClick={() => handleRename(record)}
+          >
             {text}
           </Typography.Text>
         </div>
@@ -156,14 +253,14 @@ export const ProjectsPage = () => {
           <Button
             type="link"
             size="small"
-            onClick={() => handleOpenProject(record.id)}
+            onClick={() => handleShowDetail(record)}
           >
             详情
           </Button>
           <Button
             type="link"
             size="small"
-            onClick={() => handleEdit(record)}
+            onClick={() => handleOpenProject(record.id)}
           >
             编辑
           </Button>
@@ -203,13 +300,25 @@ export const ProjectsPage = () => {
         className="projects-card"
         title="项目列表"
         extra={
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => setIsCreateModalOpen(true)}
-          >
-            创建项目
-          </Button>
+          <Space>
+            {clipboardProject && (
+              <Button
+                type="primary"
+                icon={<SnippetsOutlined />}
+                onClick={handlePaste}
+                loading={isSubmitting}
+              >
+                粘贴项目 ({clipboardProject.name})
+              </Button>
+            )}
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => setIsCreateModalOpen(true)}
+            >
+              创建项目
+            </Button>
+          </Space>
         }
       >
         <Space direction="vertical" size={16} className="projects-card-body">
@@ -231,6 +340,7 @@ export const ProjectsPage = () => {
             rowKey="id"
             loading={isLoading}
             pagination={false}
+            rowClassName={(record) => clipboardProject?.id === record.id ? 'project-row-copied' : ''}
             scroll={{ x: 'max-content', y: 'calc(100vh - 400px)' }}
           />
 
@@ -269,10 +379,65 @@ export const ProjectsPage = () => {
           </Form.Item>
         </Form>
       </Modal>
+
+      <Modal
+        title="重命名项目"
+        open={!!editingProject}
+        onCancel={() => { setEditingProject(null); editForm.resetFields(); }}
+        onOk={() => editForm.submit()}
+        okText="保存"
+        cancelText="取消"
+        width={480}
+        confirmLoading={isSubmitting}
+      >
+        <Form form={editForm} layout="vertical" onFinish={handleEditSubmit}>
+          <Form.Item
+            name="name"
+            label="项目名称"
+            rules={[{ required: true, message: '请输入项目名称' }]}
+          >
+            <Input placeholder="例如：人员数据生成项目" />
+          </Form.Item>
+          <Form.Item name="description" label="项目描述">
+            <Input.TextArea rows={3} placeholder="可选：输入项目描述" />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title={`项目详情 - ${detailProject?.name ?? ''}`}
+        open={isDetailModalOpen}
+        onCancel={handleCloseDetail}
+        footer={<Button onClick={handleCloseDetail}>关闭</Button>}
+        width={640}
+      >
+        <Spin spinning={isDetailLoading}>
+          <Descriptions column={1} bordered size="small" style={{ marginTop: 16 }}>
+            <Descriptions.Item label="Excel 来源">
+              {detailExcelSources.length > 0
+                ? detailExcelSources.map((s) => <Tag key={s.id}>{s.fileName}</Tag>)
+                : <Typography.Text type="secondary">无</Typography.Text>}
+            </Descriptions.Item>
+            <Descriptions.Item label="主表">
+              {detailMasterTables.length > 0
+                ? detailMasterTables.map((t) => <Tag key={t.id}>{t.name}</Tag>)
+                : <Typography.Text type="secondary">无</Typography.Text>}
+            </Descriptions.Item>
+            <Descriptions.Item label="明细表">
+              {detailDetailTables.length > 0
+                ? detailDetailTables.map((t) => <Tag key={t.id}>{t.name}</Tag>)
+                : <Typography.Text type="secondary">无</Typography.Text>}
+            </Descriptions.Item>
+            <Descriptions.Item label="装配计划">
+              {detailAssemblyPlans.length > 0
+                ? detailAssemblyPlans.map((p) => <Tag key={p.id}>{p.name}</Tag>)
+                : <Typography.Text type="secondary">无</Typography.Text>}
+            </Descriptions.Item>
+          </Descriptions>
+        </Spin>
+      </Modal>
     </PageLayout>
   );
 };
 
-const getErrorMessage = (error: unknown, fallbackMessage: string): string => {
-  return error instanceof Error ? error.message : fallbackMessage;
-};
+

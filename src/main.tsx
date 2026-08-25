@@ -26,9 +26,11 @@ const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   }, [themeType]);
 
   useEffect(() => {
-    // 将当前实际主题应用到 body，供 CSS 使用
+    // data-theme 保持为解析后的 'light'/'dark'（兼容现有 CSS）
     const effective = getEffectiveTheme(themeType);
     document.body.setAttribute('data-theme', effective);
+    // data-theme-type 保存完整主题名，供新主题 CSS 使用
+    document.body.setAttribute('data-theme-type', themeType);
   }, [themeType]);
 
   // 提供主题上下文供全局使用

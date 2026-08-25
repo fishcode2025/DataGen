@@ -291,8 +291,8 @@ describe('assembleWorkbookPreview', () => {
     }
   });
 
-  it('生成数量=100，取样数量=10 时，从 10 条主记录中生成 100 条明细（会重复使用）', () => {
-    // 测试意图：验证生成数量远大于取样数量时，数据会重复使用抽样池中的记录
+  it('随机分布时，取样数量不影响池大小，每次从全部主记录中有放回独立抽取', () => {
+    // 测试意图：验证 random 模式忽略 sampleCount，池子 = 全部主记录
     const datasets = [createMasterDataset(), createDetailDataset()];
 
     // 准备 50 条主表数据
@@ -314,7 +314,7 @@ describe('assembleWorkbookPreview', () => {
             expansionMode: 'one_to_many',
             targetRowCount: 100, // 生成 100 条
             slotSampling: [
-              { slot: 'person1', slotLabel: '主叫', sampleCount: 10, distribution: 'random' }, // 只从 10 条中取
+              { slot: 'person1', slotLabel: '主叫', sampleCount: 10, distribution: 'random' }, // sampleCount 不会限制池大小
               { slot: 'person2', slotLabel: '被叫', sampleCount: 10, distribution: 'random' },
             ],
           },
@@ -330,23 +330,24 @@ describe('assembleWorkbookPreview', () => {
     // 验证：生成了 100 条数据
     expect(result.sheets['通话表'].rows).toHaveLength(100);
 
-    // 验证：所有主叫都只来自那 10 条抽样池
+    // 验证：random 模式可以从全部 50 条主记录中抽取（不受 sampleCount=10 限制）
     const callerIds = new Set(result.sheets['通话表'].rows.map((r) => r.caller_person_id));
-    expect(callerIds.size).toBeLessThanOrEqual(10);
+    expect(callerIds.size).toBeGreaterThan(10);
+    expect(callerIds.size).toBeLessThanOrEqual(50);
 
     // 验证：使用的 ID 都在主表范围内
     for (const id of callerIds) {
       expect(masterRows.some((r) => r.values.person_id === id)).toBe(true);
     }
 
-    // 验证：确实有重复使用（100 条记录用 10 个池子，必然重复）
+    // 验证：确实有重复（100 条从 50 条中独立抽取，必然重复）
     const callerIdList = result.sheets['通话表'].rows.map((r) => r.caller_person_id);
     const hasDuplicates = new Set(callerIdList).size < callerIdList.length;
     expect(hasDuplicates).toBe(true);
   });
 
-  it('生成数量=10，取样数量=100 时，从 100 条主记录中生成 10 条明细', () => {
-    // 测试意图：验证生成数量小于取样数量时，只使用了部分抽样池
+  it('随机分布时，取样数量不影响池大小，生成数小于总数时不会超出行数', () => {
+    // 测试意图：验证 random 模式使用全部记录，生成数少时不会超过行数
     const datasets = [createMasterDataset(), createDetailDataset()];
 
     // 准备 200 条主表数据
@@ -368,7 +369,7 @@ describe('assembleWorkbookPreview', () => {
             expansionMode: 'one_to_many',
             targetRowCount: 10, // 只生成 10 条
             slotSampling: [
-              { slot: 'person1', slotLabel: '主叫', sampleCount: 100, distribution: 'random' }, // 从 100 条中取
+              { slot: 'person1', slotLabel: '主叫', sampleCount: 100, distribution: 'random' }, // sampleCount 不影响池
               { slot: 'person2', slotLabel: '被叫', sampleCount: 100, distribution: 'random' },
             ],
           },
@@ -384,9 +385,9 @@ describe('assembleWorkbookPreview', () => {
     // 验证：生成了 10 条数据
     expect(result.sheets['通话表'].rows).toHaveLength(10);
 
-    // 验证：所有主叫都来自那 100 条抽样池
+    // 验证：只有 10 行，所以最多 10 个唯一值（random 从全部 200 条中独立抽取）
     const callerIds = new Set(result.sheets['通话表'].rows.map((r) => r.caller_person_id));
-    expect(callerIds.size).toBeLessThanOrEqual(100);
+    expect(callerIds.size).toBeLessThanOrEqual(10);
 
     // 验证：使用的 ID 都在主表范围内
     for (const id of callerIds) {
@@ -394,8 +395,8 @@ describe('assembleWorkbookPreview', () => {
     }
   });
 
-  it('话单表双槽位场景：主叫取样 10，被叫取样 20，生成 50 条话单', () => {
-    // 测试意图：验证真实场景——话单有主叫和被叫两个槽位，各自独立取样
+  it('话单表双槽位场景：随机分布时主叫和被叫都从全部记录中有放回独立抽取', () => {
+    // 测试意图：验证 random 模式下两个槽位各自从全部记录中独立有放回抽取
     const datasets = [createMasterDataset(), createDetailDataset()];
 
     // 主表：50 个人
@@ -417,8 +418,8 @@ describe('assembleWorkbookPreview', () => {
             expansionMode: 'one_to_many',
             targetRowCount: 50, // 生成 50 条话单
             slotSampling: [
-              { slot: 'person1', slotLabel: '主叫', sampleCount: 10, distribution: 'random' }, // 主叫从 10 人中取
-              { slot: 'person2', slotLabel: '被叫', sampleCount: 20, distribution: 'random' }, // 被叫从 20 人中取
+              { slot: 'person1', slotLabel: '主叫', sampleCount: 10, distribution: 'random' }, // 有放回，从全部 50 人中取
+              { slot: 'person2', slotLabel: '被叫', sampleCount: 20, distribution: 'random' }, // 有放回，从全部 50 人中取
             ],
           },
         ],
@@ -433,13 +434,15 @@ describe('assembleWorkbookPreview', () => {
     // 验证：生成了 50 条话单
     expect(result.sheets['通话表'].rows).toHaveLength(50);
 
-    // 验证：主叫只来自 10 人池
+    // 验证：主叫从全部 50 人中抽取（不受 sampleCount=10 限制）
     const callerIds = new Set(result.sheets['通话表'].rows.map((r) => r.caller_person_id));
-    expect(callerIds.size).toBeLessThanOrEqual(10);
+    expect(callerIds.size).toBeGreaterThan(10);
+    expect(callerIds.size).toBeLessThanOrEqual(50);
 
-    // 验证：被叫只来自 20 人池
+    // 验证：被叫也从全部 50 人中抽取（不受 sampleCount=20 限制）
     const calleeIds = new Set(result.sheets['通话表'].rows.map((r) => r.callee_person_id));
-    expect(calleeIds.size).toBeLessThanOrEqual(20);
+    expect(calleeIds.size).toBeGreaterThan(20);
+    expect(calleeIds.size).toBeLessThanOrEqual(50);
 
     // 验证每一行的行内一致性
     for (const row of result.sheets['通话表'].rows) {
@@ -604,12 +607,12 @@ describe('assembleWorkbookPreview', () => {
       expect(row.caller_mobile).toBe(masterRow?.values.mobile);
     }
 
-    // 验证：slot2（被叫）取样=10，从 10 条主记录中映射
+    // 验证：slot2（被叫）random 模式忽略 sampleCount，从全部 20 条主记录中映射
     const calleeIds = new Set(result.sheets['通话表'].rows.map((row) => row.callee_person_id));
-    expect(calleeIds.size).toBeLessThanOrEqual(10); // 最多 10 个唯一值
+    expect(calleeIds.size).toBeGreaterThan(10);
+    expect(calleeIds.size).toBeLessThanOrEqual(20);
 
-    // 验证：被叫不一定与主表是同一个人（因为取样=10，可能包含主表那个人，也可能不包含）
-    // 但至少验证所有被叫都在主表数据范围内
+    // 验证：被叫不一定与主表是同一个人，但都在主表数据范围内
     for (const calleeId of calleeIds) {
       expect(masterRows.some((r) => r.values.person_id === calleeId)).toBe(true);
     }

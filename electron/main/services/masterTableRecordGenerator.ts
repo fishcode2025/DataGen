@@ -5,6 +5,8 @@ import type { FieldRule, KeyConstraint, MasterTableRecord } from '@/types/models
 import { generateFieldValue } from './fieldValueGenerator';
 import { generateName, type GenerateNameOptions, type NameGenerationCategory, type NameGender, type NameWorld } from './nameGenerator';
 
+const NULLABLE_PROBABILITY = 0.1;
+
 interface GenerateMasterTableRowsInput {
   fields: FieldRule[];
   keyConstraints?: KeyConstraint[];
@@ -16,15 +18,17 @@ interface GenerateMasterTableRowsInput {
 export const generateMasterTablePreviewRow = ({
   fields,
   keyConstraints = [],
+  rowNumber = 1,
 }: {
   fields: FieldRule[];
   keyConstraints?: KeyConstraint[];
+  rowNumber?: number;
 }): MasterTableRecord => {
   return generateMasterTableRows({
     fields,
     keyConstraints,
     count: 1,
-    startRowNumber: 1,
+    startRowNumber: rowNumber,
   })[0]!;
 };
 
@@ -75,7 +79,9 @@ export const generateMasterTableRows = ({
       const values: Record<string, unknown> = {};
 
       for (const field of orderedFields) {
-        values[field.id] = generateValueForField(field, rowNumber);
+        values[field.id] = field.nullable && Math.random() < NULLABLE_PROBABILITY
+          ? null
+          : generateValueForField(field, rowNumber);
       }
 
       if (!isRowUnique({
@@ -119,6 +125,13 @@ const generateValueForField = (field: FieldRule, rowNumber: number): unknown => 
     });
   }
 
+  if (field.strategy === 'fixed_digit') {
+    return generateFieldValue({
+      type: 'fixed_digit',
+      digits: Math.max(1, Math.min(15, toPositiveInteger(field.strategyConfig.digits) ?? 4)),
+    });
+  }
+
   if (field.strategy === 'random_int') {
     return generateFieldValue({
       type: 'random_int',
@@ -159,14 +172,29 @@ const generateValueForField = (field: FieldRule, rowNumber: number): unknown => 
 
   if (field.strategy === 'expression') {
     const template = toStringValue(field.strategyConfig.template);
-    return template ? template.replaceAll('{{index}}', String(rowNumber)) : `表达式结果${rowNumber}`;
+    if (!template) return `表达式结果${rowNumber}`;
+
+    try {
+      const fn = new Function('n', `return (${template})`);
+      return String(fn(rowNumber));
+    } catch {
+      return template.replaceAll('{{index}}', String(rowNumber));
+    }
   }
 
-  if (field.strategy === 'reference') {
-    return `引用值${rowNumber}`;
+  if (field.strategy === 'chinese_seq_text') {
+    const template = toStringValue(field.strategyConfig.template);
+    const chineseRow = numToChinese(rowNumber);
+    return template ? template.replaceAll('[n]', chineseRow) : chineseRow;
   }
 
-  if (field.strategy === 'mock' || field.strategy === 'random') {
+  if (field.strategy === 'boolean') {
+    const probability = toFiniteNumber(field.strategyConfig.probability) ?? 50;
+    const clamped = Math.max(0, Math.min(100, probability));
+    return BooleanToString(Math.random() * 100 < clamped);
+  }
+
+  if (field.strategy === 'reference' || field.strategy === 'mock' || field.strategy === 'random') {
     throw new Error(`字段 ${field.name} 仍使用旧版策略，请先保存后再预览或生成。`);
   }
 
@@ -192,7 +220,12 @@ const isRowUnique = ({
       continue;
     }
 
-    const signature = toUniqueSignature([values[field.id]]);
+    const value = values[field.id];
+    if (value === null || value === undefined) {
+      continue;
+    }
+
+    const signature = toUniqueSignature([value]);
     if (usedValues.has(signature)) {
       return false;
     }
@@ -232,7 +265,12 @@ const registerUniqueValues = ({
       continue;
     }
 
-    usedValues.add(toUniqueSignature([values[field.id]]));
+    const value = values[field.id];
+    if (value === null || value === undefined) {
+      continue;
+    }
+
+    usedValues.add(toUniqueSignature([value]));
   }
 
   for (const constraint of uniqueConstraints) {
@@ -305,3 +343,33 @@ const toNameWorld = (value: unknown): NameWorld => {
 const toFakerSubtype = (value: unknown): 'address' | 'mobile' | 'id_card' | 'license_plate' => {
   return value === 'mobile' || value === 'id_card' || value === 'license_plate' ? value : 'address';
 };
+
+const CHINESE_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+const CHINESE_UNITS = ['', '十', '百', '千', '万', '十', '百', '千', '亿'];
+
+const numToChinese = (num: number): string => {
+  if (num === 0) return '零';
+  const digits = String(num).split('').map(Number);
+  const len = digits.length;
+  let result = '';
+  for (let i = 0; i < len; i++) {
+    const d = digits[i];
+    const pos = len - 1 - i;
+    if (d === 0) {
+      if (pos === 4 || pos === 8) {
+        result += CHINESE_UNITS[pos];
+      } else if (i > 0 && digits[i - 1] !== 0 && pos !== 0) {
+        result += '零';
+      }
+    } else {
+      result += CHINESE_DIGITS[d] + CHINESE_UNITS[pos];
+    }
+  }
+  // normalize: "一十" -> "十"
+  if (result.startsWith('一十')) {
+    result = result.slice(1);
+  }
+  return result;
+};
+
+const BooleanToString = (value: boolean): '是' | '否' => value ? '是' : '否';

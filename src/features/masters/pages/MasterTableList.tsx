@@ -18,6 +18,7 @@ import {
   ArrowRightOutlined,
   ClockCircleOutlined,
 } from '@ant-design/icons';
+import { getErrorMessage } from '@/utils/error';
 import { ContentSection } from '@/components/page/ContentSection';
 import type { MasterTable } from '@/types/models';
 
@@ -239,6 +240,4 @@ export const MasterTableList = ({ projectId, onSelect }: MasterTableListProps) =
   );
 };
 
-const getErrorMessage = (error: unknown, fallbackMessage: string): string => {
-  return error instanceof Error ? error.message : fallbackMessage;
-};
+

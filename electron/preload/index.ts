@@ -53,6 +53,8 @@ contextBridge.exposeInMainWorld('desktopApi', {
     source: ExcelSource;
     isDuplicateSource: boolean;
   }> => ipcRenderer.invoke('sources:import', input),
+  deleteExcelSource: (projectId: string, sourceId: string): Promise<void> =>
+    ipcRenderer.invoke('sources:delete', projectId, sourceId),
   listMasterTables: (projectId: string): Promise<MasterTable[]> => ipcRenderer.invoke('masters:list', projectId),
   getMasterTable: (projectId: string, tableId: string): Promise<MasterTable> =>
     ipcRenderer.invoke('masters:get', projectId, tableId),
@@ -79,6 +81,8 @@ contextBridge.exposeInMainWorld('desktopApi', {
   }): Promise<{ table: MasterTable; records: MasterTableRecord[] }> => ipcRenderer.invoke('masters:generate-data', input),
   listMasterTableRecords: (projectId: string, tableId: string): Promise<MasterTableRecord[]> =>
     ipcRenderer.invoke('masters:list-records', projectId, tableId),
+  deleteMasterTable: (projectId: string, tableId: string): Promise<void> =>
+    ipcRenderer.invoke('masters:delete', projectId, tableId),
   deriveMasterTable: (input: { projectId: string; sourceId: string; sheetId: string }): Promise<{
     table: MasterTable;
     isExisting: boolean;
@@ -97,6 +101,8 @@ contextBridge.exposeInMainWorld('desktopApi', {
     fields: DetailTable['fields'];
     references: DetailTable['references'];
   }): Promise<DetailTable> => ipcRenderer.invoke('details:update', input),
+  deleteDetailTable: (projectId: string, tableId: string): Promise<void> =>
+    ipcRenderer.invoke('details:delete', projectId, tableId),
   deriveDetailTable: (input: { projectId: string; sourceId: string; sheetId: string }): Promise<{
     table: DetailTable;
     isExisting: boolean;

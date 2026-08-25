@@ -31,6 +31,7 @@ import {
   CheckCircleOutlined,
   EyeOutlined,
 } from '@ant-design/icons';
+import { getErrorMessage } from '@/utils/error';
 import { ContentSection } from '@/components/page/ContentSection';
 import type { FieldRule, KeyConstraint, MasterTable, MasterTableRecord } from '@/types/models';
 
@@ -258,7 +259,16 @@ export const MasterTableDetail = ({ projectId, tableId, onBack }: MasterTableDet
           value={value}
           style={{ width: 120 }}
           options={FIELD_TYPE_OPTIONS}
-          onChange={(nextValue) => updateField(record.id, { type: nextValue })}
+          onChange={(nextValue) => {
+            const allowedStrategies = STRATEGIES_BY_TYPE[nextValue] || [];
+            const patch: Partial<FieldRule> = { type: nextValue };
+            if (!allowedStrategies.includes(record.strategy)) {
+              const fallback = allowedStrategies[0];
+              patch.strategy = fallback;
+              patch.strategyConfig = getDefaultStrategyConfig(fallback);
+            }
+            updateField(record.id, patch);
+          }}
         />
       ),
     },
@@ -272,7 +282,7 @@ export const MasterTableDetail = ({ projectId, tableId, onBack }: MasterTableDet
         <Select
           value={value}
           style={{ width: 160 }}
-          options={getFieldStrategyOptions(value)}
+          options={getFieldStrategyOptions(record.type, value)}
           onChange={(nextValue) => updateField(record.id, { strategy: nextValue, strategyConfig: getDefaultStrategyConfig(nextValue) })}
         />
       ),
@@ -319,7 +329,22 @@ export const MasterTableDetail = ({ projectId, tableId, onBack }: MasterTableDet
       width: 110,
       align: 'center' as const,
       render: (_: unknown, record: FieldRule) => (
-        <Button danger size="small" icon={<DeleteOutlined />} onClick={() => removeField(record.id)}>
+        <Button
+          danger
+          size="small"
+          icon={<DeleteOutlined />}
+          onClick={() => {
+            Modal.confirm({
+              title: '确认删除',
+              content: `确定要删除字段"${record.name}"吗？`,
+              okText: '删除',
+              okType: 'danger',
+              cancelText: '取消',
+              style: { top: 280 },
+              onOk: () => removeField(record.id),
+            });
+          }}
+        >
           删除
         </Button>
       ),
@@ -526,13 +551,15 @@ export const MasterTableDetail = ({ projectId, tableId, onBack }: MasterTableDet
         return currentTable;
       }
 
+      const hasUnique = currentTable.keyConstraints.some((c) => c.type === 'unique');
+
       return {
         ...currentTable,
         keyConstraints: [
           ...currentTable.keyConstraints,
           {
             id: `constraint-${Date.now()}`,
-            type: 'unique',
+            type: hasUnique ? 'primary' : 'unique',
             fields: currentTable.fields[0] ? [currentTable.fields[0].id] : [],
           },
         ],
@@ -541,6 +568,36 @@ export const MasterTableDetail = ({ projectId, tableId, onBack }: MasterTableDet
   };
 
   const updateConstraint = (constraintId: string, patch: Partial<KeyConstraint>) => {
+    if (patch.type === 'unique') {
+      const hasExistingUnique = draftTable?.keyConstraints.some(
+        (c) => c.type === 'unique' && c.id !== constraintId,
+      );
+
+      if (hasExistingUnique) {
+        message.warning('唯一键已存在，已自动变为主键');
+      }
+
+      setDraftTable((currentTable) => {
+        if (!currentTable) {
+          return currentTable;
+        }
+
+        const shouldOverride = currentTable.keyConstraints.some(
+          (c) => c.type === 'unique' && c.id !== constraintId,
+        );
+
+        return {
+          ...currentTable,
+          keyConstraints: currentTable.keyConstraints.map((constraint) =>
+            constraint.id === constraintId
+              ? { ...constraint, type: shouldOverride ? 'primary' : 'unique' }
+              : constraint,
+          ),
+        };
+      });
+      return;
+    }
+
     setDraftTable((currentTable) => {
       if (!currentTable) {
         return currentTable;
@@ -610,13 +667,25 @@ export const MasterTableDetail = ({ projectId, tableId, onBack }: MasterTableDet
 
   const renderStrategyConfigEditor = (field: FieldRule) => {
     if (field.strategy === 'name') {
+      const category = toStringValue(field.strategyConfig.category) || 'custom';
+      const world = toStringValue(field.strategyConfig.world) || 'any';
+      const sourceValue = category === 'custom' ? 'custom' : (world === 'any' ? 'world_all' : `world_${world}`);
+
       return (
         <Space wrap>
           <Select
-            value={toStringValue(field.strategyConfig.category) || 'custom'}
-            style={{ width: 120 }}
-            options={NAME_CATEGORY_OPTIONS}
-            onChange={(value) => updateFieldStrategyConfig(field.id, { category: value })}
+            value={sourceValue}
+            style={{ width: 140 }}
+            options={NAME_SOURCE_OPTIONS}
+            onChange={(value) => {
+              if (value === 'custom') {
+                updateFieldStrategyConfig(field.id, { category: 'custom', world: 'any' });
+              } else if (value === 'world_all') {
+                updateFieldStrategyConfig(field.id, { category: 'world', world: 'any' });
+              } else {
+                updateFieldStrategyConfig(field.id, { category: 'world', world: value.replace('world_', '') });
+              }
+            }}
           />
           <Select
             value={toStringValue(field.strategyConfig.gender) || 'any'}
@@ -624,18 +693,28 @@ export const MasterTableDetail = ({ projectId, tableId, onBack }: MasterTableDet
             options={NAME_GENDER_OPTIONS}
             onChange={(value) => updateFieldStrategyConfig(field.id, { gender: value })}
           />
-          <Select
-            value={toStringValue(field.strategyConfig.world) || 'any'}
-            style={{ width: 120 }}
-            options={NAME_WORLD_OPTIONS}
-            onChange={(value) => updateFieldStrategyConfig(field.id, { world: value })}
-          />
           <InputNumber
             min={1}
             max={20}
-            placeholder="长度"
+            placeholder="长度（留空则不限制）"
             value={toNumberValue(field.strategyConfig.length)}
-            onChange={(value) => updateFieldStrategyConfig(field.id, { length: value ?? undefined })}
+            onChange={(value) => {
+              if (value === null) {
+                setDraftTable((current) => {
+                  if (!current) return current;
+                  return {
+                    ...current,
+                    fields: current.fields.map((f) =>
+                      f.id === field.id
+                        ? { ...f, strategyConfig: (() => { const { length: _, ...rest } = f.strategyConfig; return rest; })() }
+                        : f
+                    ),
+                  };
+                });
+              } else {
+                updateFieldStrategyConfig(field.id, { length: value });
+              }
+            }}
           />
         </Space>
       );
@@ -649,6 +728,22 @@ export const MasterTableDetail = ({ projectId, tableId, onBack }: MasterTableDet
           options={FAKER_SUBTYPE_OPTIONS}
           onChange={(value) => updateFieldStrategyConfig(field.id, { subtype: value })}
         />
+      );
+    }
+
+    if (field.strategy === 'fixed_digit') {
+      return (
+        <Space wrap>
+          <InputNumber
+            style={{ width: 120 }}
+            placeholder="位数"
+            min={1}
+            max={15}
+            value={toNumberValue(field.strategyConfig.digits) ?? 4}
+            onChange={(value) => updateFieldStrategyConfig(field.id, { digits: value ?? 4 })}
+          />
+          <Typography.Text type="secondary">位（如 4 位生成 1000-9999）</Typography.Text>
+        </Space>
       );
     }
 
@@ -703,8 +798,25 @@ export const MasterTableDetail = ({ projectId, tableId, onBack }: MasterTableDet
         <Input
           placeholder="使用逗号分隔枚举值"
           style={{ minWidth: 220 }}
-          value={toArrayValue(field.strategyConfig.values).join(',')}
-          onChange={(event) => updateFieldStrategyConfig(field.id, { values: splitCsv(event.target.value) })}
+          value={toStringValue(field.strategyConfig._enumRaw) || toArrayValue(field.strategyConfig.values).join(',')}
+          onChange={(event) => updateFieldStrategyConfig(field.id, { _enumRaw: event.target.value })}
+          onBlur={() => {
+            const raw = toStringValue(field.strategyConfig._enumRaw);
+            if (raw) {
+              const values = splitCsv(raw);
+              setDraftTable((current) => {
+                if (!current) return current;
+                return {
+                  ...current,
+                  fields: current.fields.map((f) =>
+                    f.id === field.id
+                      ? { ...f, strategyConfig: (() => { const { _enumRaw, ...rest } = f.strategyConfig; return { ...rest, values }; })() }
+                      : f
+                  ),
+                };
+              });
+            }
+          }}
         />
       );
     }
@@ -743,6 +855,48 @@ export const MasterTableDetail = ({ projectId, tableId, onBack }: MasterTableDet
             value={toNumberValue(field.strategyConfig.start)}
             onChange={(value) => updateFieldStrategyConfig(field.id, { start: value ?? 1 })}
           />
+        </Space>
+      );
+    }
+
+    if (field.strategy === 'chinese_seq_text') {
+      return (
+        <Space wrap>
+          <Input
+            placeholder='输入文本，用 [n] 表示行号，如"第[n]个人"'
+            style={{ width: 320 }}
+            value={toStringValue(field.strategyConfig.template)}
+            onChange={(event) => updateFieldStrategyConfig(field.id, { template: event.target.value })}
+          />
+        </Space>
+      );
+    }
+
+    if (field.strategy === 'expression') {
+      return (
+        <Space wrap>
+          <Input
+            placeholder='输入表达式，用 n 表示行号，如 (n+1)*2'
+            style={{ width: 320 }}
+            value={toStringValue(field.strategyConfig.template)}
+            onChange={(event) => updateFieldStrategyConfig(field.id, { template: event.target.value })}
+          />
+        </Space>
+      );
+    }
+
+    if (field.strategy === 'boolean') {
+      return (
+        <Space wrap>
+          <InputNumber
+            min={0}
+            max={100}
+            style={{ width: 160 }}
+            placeholder='结果为是的百分比'
+            value={toNumberValue(field.strategyConfig.probability) ?? 50}
+            onChange={(value) => updateFieldStrategyConfig(field.id, { probability: value ?? 50 })}
+          />
+          <Typography.Text type="secondary">%（结果为"是"的概率）</Typography.Text>
         </Space>
       );
     }
@@ -809,9 +963,31 @@ export const MasterTableDetail = ({ projectId, tableId, onBack }: MasterTableDet
         }
       >
         <Space direction="vertical" size={16} style={{ width: '100%' }}>
-          <Button icon={<ArrowLeftOutlined />} onClick={onBack}>
-            返回列表
-          </Button>
+          <Space>
+            <Button icon={<ArrowLeftOutlined />} onClick={onBack}>
+              返回列表
+            </Button>
+            <Button
+              danger
+              icon={<DeleteOutlined />}
+              onClick={() => {
+                Modal.confirm({
+                  title: '确认删除主表',
+                  content: `确定要删除主表"${draftTable.name}"吗？该操作不可撤销，所有已生成的数据也会一并删除。`,
+                  okText: '确认删除',
+                  okType: 'danger',
+                  cancelText: '取消',
+                  onOk: async () => {
+                    await window.desktopApi.deleteMasterTable(projectId, tableId);
+                    message.success('主表已删除');
+                    onBack();
+                  },
+                });
+              }}
+            >
+              删除主表
+            </Button>
+          </Space>
 
           <Descriptions bordered column={2} size="small">
             <Descriptions.Item label="描述">
@@ -870,7 +1046,6 @@ export const MasterTableDetail = ({ projectId, tableId, onBack }: MasterTableDet
                     <Tag color="blue">字段数 {fieldEditorStats.total}</Tag>
                     <Tag color="green">必填 {fieldEditorStats.required}</Tag>
                     <Tag color="purple">唯一 {fieldEditorStats.unique}</Tag>
-                    <Tag color="gold">枚举 {fieldEditorStats.enumCount}</Tag>
                   </Space>
 
                   {previewError && (
@@ -970,7 +1145,25 @@ export const MasterTableDetail = ({ projectId, tableId, onBack }: MasterTableDet
                           options={availableFieldOptions}
                           onChange={(value) => updateConstraint(constraint.id, { fields: value })}
                         />
-                        <Button danger icon={<DeleteOutlined />} onClick={() => removeConstraint(constraint.id)}>
+                        <Button
+                          danger
+                          icon={<DeleteOutlined />}
+                          onClick={() => {
+                            const typeLabel = KEY_CONSTRAINT_TYPE_OPTIONS.find((opt) => opt.value === constraint.type)?.label ?? constraint.type;
+                            Modal.confirm({
+                              title: '确认删除',
+                              content: `确定要删除${typeLabel}"${constraint.fields.map((fid) => {
+                                const field = draftTable?.fields.find((f) => f.id === fid);
+                                return field?.name ?? fid;
+                              }).join('、')}"吗？`,
+                              okText: '删除',
+                              okType: 'danger',
+                              cancelText: '取消',
+                              style: { top: 280 },
+                              onOk: () => removeConstraint(constraint.id),
+                            });
+                          }}
+                        >
                           删除
                         </Button>
                       </Space>
@@ -1062,9 +1255,7 @@ export const MasterTableDetail = ({ projectId, tableId, onBack }: MasterTableDet
   );
 };
 
-const getErrorMessage = (error: unknown, fallbackMessage: string): string => {
-  return error instanceof Error ? error.message : fallbackMessage;
-};
+
 
 const formatRecordValue = (value: unknown): string => {
   if (value === null || value === undefined) {
@@ -1129,7 +1320,6 @@ const getFieldEditorStats = (fields: FieldRule[]) => {
     total: fields.length,
     required: fields.filter((field) => !field.nullable).length,
     unique: fields.filter((field) => field.unique).length,
-    enumCount: fields.filter((field) => field.type === 'enum').length,
   };
 };
 
@@ -1197,27 +1387,43 @@ const getDefaultStrategyConfig = (strategy: FieldRule['strategy']): Record<strin
     return { prefix: '', start: 1 };
   }
 
+  if (strategy === 'chinese_seq_text') {
+    return { template: '第[n]个人' };
+  }
+
+  if (strategy === 'expression') {
+    return { template: '(n+1)*2' };
+  }
+
+  if (strategy === 'fixed_digit') {
+    return { digits: 4 };
+  }
+
+  if (strategy === 'boolean') {
+    return { probability: 50 };
+  }
+
   return {};
 };
 
 const FIELD_TYPE_OPTIONS = [
   { label: '字符串', value: 'string' },
   { label: '数字', value: 'number' },
-  { label: '日期', value: 'date' },
   { label: '布尔', value: 'boolean' },
-  { label: '枚举', value: 'enum' },
-  { label: '引用', value: 'reference' },
 ] satisfies Array<{ label: string; value: FieldRule['type'] }>;
 
 const FIELD_STRATEGY_OPTIONS = [
   { label: '姓名生成', value: 'name' },
   { label: 'Faker 数据', value: 'faker' },
   { label: '随机整数', value: 'random_int' },
+  { label: '固定位整数', value: 'fixed_digit' },
   { label: '随机小数', value: 'random_decimal' },
   { label: '枚举选择', value: 'enum_pick' },
   { label: '日期区间', value: 'date_range' },
   { label: '序列', value: 'sequence' },
+  { label: '自定义文本', value: 'chinese_seq_text' },
   { label: '表达式', value: 'expression' },
+  { label: '布尔', value: 'boolean' },
 ] satisfies Array<{ label: string; value: FieldRule['strategy'] }>;
 
 const FAKER_SUBTYPE_OPTIONS = [
@@ -1232,18 +1438,19 @@ const NAME_CATEGORY_OPTIONS = [
   { label: '虚拟世界', value: 'world' },
 ];
 
+const NAME_SOURCE_OPTIONS = [
+  { label: '自定义', value: 'custom' },
+  { label: '四大名著', value: 'world_all' },
+  { label: '西游记', value: 'world_西游记' },
+  { label: '三国演义', value: 'world_三国演义' },
+  { label: '水浒传', value: 'world_水浒传' },
+  { label: '红楼梦', value: 'world_红楼梦' },
+];
+
 const NAME_GENDER_OPTIONS = [
   { label: '不限', value: 'any' },
   { label: '男', value: 'male' },
   { label: '女', value: 'female' },
-];
-
-const NAME_WORLD_OPTIONS = [
-  { label: '不限', value: 'any' },
-  { label: '西游记', value: '西游记' },
-  { label: '三国演义', value: '三国演义' },
-  { label: '水浒传', value: '水浒传' },
-  { label: '红楼梦', value: '红楼梦' },
 ];
 
 const KEY_CONSTRAINT_TYPE_OPTIONS = [
@@ -1347,11 +1554,20 @@ const normalizeFieldRuleForEditor = (field: FieldRule): FieldRule => {
     };
   }
 
-  return field;
+  const { _enumRaw, ...cleanConfig } = field.strategyConfig;
+  return { ...field, strategyConfig: cleanConfig };
 };
 
-const getFieldStrategyOptions = (currentStrategy: FieldRule['strategy']) => {
-  const baseOptions = [...FIELD_STRATEGY_OPTIONS];
+const STRATEGIES_BY_TYPE: Record<FieldRule['type'], FieldRule['strategy'][]> = {
+  string: ['name', 'faker', 'enum_pick', 'date_range', 'sequence', 'chinese_seq_text'],
+  number: ['random_int', 'fixed_digit', 'random_decimal', 'expression'],
+  boolean: ['boolean'],
+};
+
+const getFieldStrategyOptions = (type: FieldRule['type'], currentStrategy: FieldRule['strategy']) => {
+  const allowed = STRATEGIES_BY_TYPE[type] || [];
+  const baseOptions = FIELD_STRATEGY_OPTIONS.filter((opt) => allowed.includes(opt.value));
+
   if (baseOptions.some((option) => option.value === currentStrategy)) {
     return baseOptions;
   }

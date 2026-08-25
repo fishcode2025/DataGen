@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   HomeOutlined,
   SettingOutlined,
@@ -15,6 +15,7 @@ import { getStoredTheme, setStoredTheme, type ThemeType } from '@/app/theme';
 import { AppBar } from '@/app/components/AppBar';
 import { AppShell } from '@/app/components/AppShell';
 import { AppSidebar } from '@/app/components/AppSidebar';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 const appMenu = [
   { key: '/', icon: <HomeOutlined />, label: '首页' },
@@ -28,10 +29,43 @@ export default function App() {
   const navigate = useNavigate();
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [theme, setTheme] = useState<ThemeType>(() => getStoredTheme());
+  const [zoom, setZoom] = useState(1);
+  const zoomRef = useRef(1);
 
   useEffect(() => {
     void window.desktopApi.getAppInfo().then(setAppInfo);
   }, []);
+
+  useEffect(() => {
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? -0.1 : 0.1;
+      zoomRef.current = Math.min(2, Math.max(0.5, zoomRef.current + delta));
+      document.documentElement.style.zoom = String(zoomRef.current);
+      setZoom(zoomRef.current);
+    };
+    document.addEventListener('wheel', onWheel, { passive: false });
+    return () => document.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const handleZoomReset = () => {
+    zoomRef.current = 1;
+    document.documentElement.style.removeProperty('zoom');
+    setZoom(1);
+  };
+
+  const handleZoomIn = () => {
+    zoomRef.current = Math.min(2, zoomRef.current + 0.1);
+    document.documentElement.style.zoom = String(zoomRef.current);
+    setZoom(zoomRef.current);
+  };
+
+  const handleZoomOut = () => {
+    zoomRef.current = Math.max(0.5, zoomRef.current - 0.1);
+    document.documentElement.style.zoom = String(zoomRef.current);
+    setZoom(zoomRef.current);
+  };
 
   const handleThemeChange = (nextTheme: ThemeType) => {
     setStoredTheme(nextTheme);
@@ -63,6 +97,10 @@ export default function App() {
           nodeVersion={appInfo?.versions.node}
           theme={theme}
           onThemeChange={handleThemeChange}
+          zoom={zoom}
+          onZoomReset={handleZoomReset}
+          onZoomIn={handleZoomIn}
+          onZoomOut={handleZoomOut}
         />
       }
     >

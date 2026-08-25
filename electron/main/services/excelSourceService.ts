@@ -24,6 +24,7 @@ export interface ExcelSourceService {
   listSources: (projectId: string) => ExcelSource[];
   getSource: (projectId: string, sourceId: string) => ExcelSource;
   importSource: (input: ImportExcelSourceInput) => Promise<ImportExcelSourceResult>;
+  deleteSource: (projectId: string, sourceId: string) => void;
   close: () => void;
 }
 
@@ -147,6 +148,8 @@ export const createExcelSourceService = ({ dbPath }: ExcelSourceServiceOptions):
     INNER JOIN excel_sources AS sources ON sources.id = sheets.source_id
     WHERE sources.project_id = ?
   `);
+
+  const deleteSourceStatement = database.prepare('DELETE FROM excel_sources WHERE project_id = ? AND id = ?');
 
   const getProjectStatement = database.prepare('SELECT id FROM projects WHERE id = ? LIMIT 1');
 
@@ -289,6 +292,16 @@ export const createExcelSourceService = ({ dbPath }: ExcelSourceServiceOptions):
         source: mapExcelSourceRow(sourceRow, sheetRows.map(mapExcelSheetRow)),
         isDuplicateSource: false,
       };
+    },
+    deleteSource: (projectId: string, sourceId: string) => {
+      // Throws if not found
+      const _source = getSourceStatement.get(projectId, sourceId) as ExcelSourceRow | undefined;
+
+      if (!_source) {
+        throw new Error('Excel 来源不存在。');
+      }
+
+      deleteSourceStatement.run(projectId, sourceId);
     },
     close: () => {
       if (isClosed) {

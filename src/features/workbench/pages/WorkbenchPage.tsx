@@ -19,6 +19,7 @@ import { DetailTableDetail } from '@/features/details/pages/DetailTableDetail';
 import { AssemblyPlanList } from '@/features/assembly/pages/AssemblyPlanList';
 import { AssemblyPlanDetail } from '@/features/assembly/pages/AssemblyPlanDetail';
 import { PageHeader } from '@/components/page/PageHeader';
+import { getErrorMessage } from '@/utils/error';
 import { PageLayout } from '@/components/page/PageLayout';
 import type { Project } from '@/types/models';
 
@@ -335,6 +336,4 @@ export const WorkbenchPage = () => {
   );
 };
 
-const getErrorMessage = (error: unknown, fallbackMessage: string): string => {
-  return error instanceof Error ? error.message : fallbackMessage;
-};
+
